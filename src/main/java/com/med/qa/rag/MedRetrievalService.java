@@ -59,20 +59,26 @@ public class MedRetrievalService {
 
     private final MedRetrievalProperties properties;
 
+    /** 可选的词法融合；为 {@code null} 时行为与纯向量检索完全一致，便于测试与回退。 */
+    @Nullable
+    private final MedLexicalFusion lexicalFusion;
+
     /**
      * Creates the service used by the application context.
      *
      * <p>The vector store is injected {@link Lazy}: it opens a Redis connection and creates the
      * search index on first use, which must not happen during context refresh.</p>
      *
-     * @param vectorStore official vector store, must not be {@code null}
-     * @param properties  retrieval guard rails, must not be {@code null}
-     * @throws IllegalArgumentException if an argument is {@code null}
+     * @param vectorStore   official vector store, must not be {@code null}
+     * @param properties    retrieval guard rails, must not be {@code null}
+     * @param lexicalFusion optional lexical fusion applied after the search; {@code null} disables it
+     * @throws IllegalArgumentException if a required argument is {@code null}
      * @throws IllegalStateException    if the configured default Top-K exceeds the configured
      *                                  maximum, which would make every default query illegal
      */
     @Autowired
-    public MedRetrievalService(@Lazy VectorStore vectorStore, MedRetrievalProperties properties) {
+    public MedRetrievalService(@Lazy VectorStore vectorStore, MedRetrievalProperties properties,
+                               @Nullable MedLexicalFusion lexicalFusion) {
         if (vectorStore == null) {
             throw new IllegalArgumentException("vectorStore must not be null");
         }
@@ -86,6 +92,20 @@ public class MedRetrievalService {
         }
         this.vectorStore = vectorStore;
         this.properties = properties;
+        this.lexicalFusion = lexicalFusion;
+    }
+
+    /**
+     * Convenience constructor without lexical fusion, used by tests and by callers that want the
+     * pure vector behaviour.
+     *
+     * @param vectorStore official vector store, must not be {@code null}
+     * @param properties  retrieval guard rails, must not be {@code null}
+     * @throws IllegalArgumentException if an argument is {@code null}
+     * @throws IllegalStateException    if the configured default Top-K exceeds the maximum
+     */
+    public MedRetrievalService(VectorStore vectorStore, MedRetrievalProperties properties) {
+        this(vectorStore, properties, null);
     }
 
     /**
@@ -132,9 +152,12 @@ public class MedRetrievalService {
             return List.of();
         }
         enforceScope(documents, query);
+        List<Document> ranked = lexicalFusion == null
+                ? documents
+                : lexicalFusion.fuse(query.getText(), documents, request.getTopK());
         log.debug("retrieved {} document(s) for scope {} (topK={})",
-                documents.size(), query.getScope(), request.getTopK());
-        return documents;
+                ranked.size(), query.getScope(), request.getTopK());
+        return ranked;
     }
 
     /**
