@@ -9,9 +9,10 @@ import com.med.qa.rag.MedDocumentIngestionProperties;
 import com.med.qa.rag.MedDocumentRequest;
 import com.med.qa.rag.MedDocumentScope;
 import com.med.qa.rag.MedDocumentService;
+import com.med.qa.rag.MedPgVectorJdbc;
+import com.med.qa.rag.MedPgVectorProperties;
 import com.med.qa.rag.MedRetrievalBaseline;
 import com.med.qa.rag.MedRetrievalBaselineCase;
-import com.med.qa.rag.MedRetrievalBaselineCaseResult;
 import com.med.qa.rag.MedRetrievalBaselineEvaluator;
 import com.med.qa.rag.MedRetrievalBaselineLoader;
 import com.med.qa.rag.MedRetrievalBaselineReport;
@@ -19,7 +20,6 @@ import com.med.qa.rag.MedRetrievalFilters;
 import com.med.qa.rag.MedRetrievalProperties;
 import com.med.qa.rag.MedRetrievalQuery;
 import com.med.qa.rag.MedRetrievalService;
-import com.med.qa.rag.MedVectorStoreProperties;
 import java.io.IOException;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -34,40 +34,32 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.document.Document;
-import org.springframework.ai.vectorstore.redis.RedisVectorStore;
+import org.springframework.ai.vectorstore.pgvector.PgVectorStore;
 import org.springframework.core.io.ClassPathResource;
-import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
-import redis.clients.jedis.HostAndPort;
-import redis.clients.jedis.JedisPooled;
 
 /**
- * Runs the frozen retrieval-quality golden set ({@code rag/retrieval-baseline.json}) against a
- * genuine Redis Stack instance, through the production retrieval path.
+ * 在真实 PostgreSQL + pgvector 上、通过生产检索路径运行冻结的检索质量黄金集
+ * （{@code rag/retrieval-baseline.json}）。
  *
- * <h2>Why this suite exists next to {@code MedRagRetrievalIntegrationTest}</h2>
- * <p>D36 proved that tag-scoped retrieval <em>can</em> work: it asserted on hand-picked identifiers
- * and on properties of a single query. That is a proof of correctness, not a regression test — it
- * cannot tell whether today's corpus still produces today's answers. This suite freezes the corpus
- * and the questions and asserts the whole outcome at once, so any change to the index topology, the
- * metadata written at ingestion time or the filter expressions that makes retrieval worse fails the
- * build with a report naming the case, the missing documents and the leaked ones.</p>
+ * <h2>为什么它与 {@code MedRagRetrievalIntegrationTest} 并存</h2>
+ * <p>D36 证明了带标签的检索 <em>可以</em> 工作：它断言的是手挑的标识符和单条查询的性质。那是正确性
+ * 证明，不是回归测试——它回答不了「今天的语料是否仍产出今天的答案」。本套测试冻结语料与问题，
+ * 一次性断言整体结果，因此任何让检索变差的索引拓扑、入库元数据或过滤表达式改动都会让构建失败，
+ * 并给出一份点名用例、缺失文档与泄漏文档的报告。</p>
  *
- * <h2>What is real and what is replaced</h2>
- * <p>Real: the official {@link RedisVectorStore} built by the same
- * {@link VectorStoreConfig#buildVectorStore} the application uses, the RediSearch index it creates,
- * the JSON documents written into Redis, the {@code TAG} filters, {@link MedDocumentService},
- * {@link MedRetrievalService} and the baseline loader. Replaced: only the embedding gateway, by
- * {@link DeterministicEmbeddingModel} — the production model is an HTTP client for an external
- * gateway that a repeatable test cannot reach. Because that double is deterministic, the ranking the
- * golden set pins is reproducible on every machine.</p>
+ * <h2>哪些是真的，哪些被替换</h2>
+ * <p>真的：用与应用相同的 {@link VectorStoreConfig#buildVectorStore} 构建的官方
+ * {@link PgVectorStore}、它建出来的向量表与索引、写进 PostgreSQL 的文档行、元数据过滤、
+ * {@link MedDocumentService}、{@link MedRetrievalService} 以及基线加载器。唯一被替换的是
+ * embedding 网关：{@link DeterministicEmbeddingModel}，因为生产模型是指向外部网关的 HTTP 客户端，
+ * 可重复的测试够不到它。这个替身是确定性的，所以黄金集钉住的排序在每台机器上都可复现。</p>
  *
- * <h2>The golden set is checked against the corpus before it is run</h2>
- * <p>A baseline whose identifiers no longer exist in the corpus would look like a catastrophic
- * retrieval regression rather than like a stale fixture. The suite therefore asserts, using the
- * production {@link MedRetrievalFilters#matches} predicate, that every expected document really is
- * inside the case's scope and every forbidden one really is outside it. That check is what keeps the
- * two files honest as the fixture evolves.</p>
+ * <h2>黄金集先对照语料，再运行</h2>
+ * <p>如果基线里的标识符在语料中已不存在，结果会看起来像灾难性的检索回归，而不是一个过期夹具。
+ * 因此本套测试先用生产谓词 {@link MedRetrievalFilters#matches} 断言每个期望文档确实在用例作用域
+ * 内、每个禁止文档确实在作用域外。正是这项检查让两个文件在夹具演进时保持诚实。</p>
  */
 @ExtendWith(DockerAvailableCondition.class)
 class MedRetrievalBaselineIntegrationTest {
@@ -100,9 +92,12 @@ class MedRetrievalBaselineIntegrationTest {
      */
     private static final int DIMENSIONS = 256;
 
-    private static GenericContainer<?> redis;
-    private static JedisPooled jedis;
-    private static RedisVectorStore vectorStore;
+    /** pgvector 表名：每个集成测试类用自己的表，避免容器复用时互相污染。 */
+    private static final String TABLE_NAME = "med_retrieval_baseline_it";
+
+    private static PostgreSQLContainer<?> postgres;
+    private static MedPgVectorJdbc pgVectorJdbc;
+    private static PgVectorStore vectorStore;
     private static MedDocumentService documentService;
     private static MedRetrievalService retrievalService;
     private static MedRetrievalBaselineEvaluator evaluator;
@@ -115,19 +110,26 @@ class MedRetrievalBaselineIntegrationTest {
     static void startInfrastructure() throws IOException {
         IntegrationTestRequirements.verifyDockerAvailableForCurrentRun(DockerAvailabilityProbe.testcontainers());
 
-        redis = new GenericContainer<>(DockerImageName.parse(MedIntegrationImages.REDIS_STACK))
-                .withExposedPorts(6379);
-        redis.start();
+        postgres = new PostgreSQLContainer<>(DockerImageName.parse(MedIntegrationImages.PGVECTOR))
+                .withDatabaseName("med_vector")
+                .withUsername("med")
+                .withPassword("med");
+        postgres.start();
 
-        jedis = new JedisPooled(new HostAndPort(redis.getHost(), redis.getMappedPort(6379)));
+        MedPgVectorProperties properties = new MedPgVectorProperties();
+        properties.setUrl(postgres.getJdbcUrl());
+        properties.setUsername(postgres.getUsername());
+        properties.setPassword(postgres.getPassword());
+        properties.setTableName(TABLE_NAME);
+        properties.setDimension(DIMENSIONS);
+        pgVectorJdbc = new MedPgVectorJdbc(properties);
 
-        MedVectorStoreProperties storeProperties = new MedVectorStoreProperties();
-        // Production wiring: same builder, same index topology, same TAG metadata fields.
-        vectorStore = VectorStoreConfig.buildVectorStore(jedis,
-                new DeterministicEmbeddingModel(DIMENSIONS), storeProperties, null);
+        // 生产接线：同一个 builder、同一套拓扑。
+        vectorStore = VectorStoreConfig.buildVectorStore(pgVectorJdbc.jdbcTemplate(),
+                new DeterministicEmbeddingModel(DIMENSIONS), properties, null);
         vectorStore.afterPropertiesSet();
 
-        documentService = new MedDocumentService(vectorStore, storeProperties,
+        documentService = new MedDocumentService(vectorStore,
                 new MedDocumentIngestionProperties(), Clock.systemUTC());
         retrievalService = new MedRetrievalService(vectorStore, new MedRetrievalProperties());
         evaluator = new MedRetrievalBaselineEvaluator(retrievalService);
@@ -146,11 +148,11 @@ class MedRetrievalBaselineIntegrationTest {
 
     @AfterAll
     static void stopInfrastructure() {
-        if (jedis != null) {
-            jedis.close();
+        if (pgVectorJdbc != null) {
+            pgVectorJdbc.close();
         }
-        if (redis != null) {
-            redis.stop();
+        if (postgres != null) {
+            postgres.stop();
         }
     }
 

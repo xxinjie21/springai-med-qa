@@ -11,18 +11,17 @@ import com.med.qa.rag.MedDocumentIngestionProperties;
 import com.med.qa.rag.MedDocumentRequest;
 import com.med.qa.rag.MedDocumentScope;
 import com.med.qa.rag.MedDocumentService;
+import com.med.qa.rag.MedPgVectorJdbc;
+import com.med.qa.rag.MedPgVectorProperties;
 import com.med.qa.rag.MedRagAdvisorFactory;
 import com.med.qa.rag.MedRagAdvisorProperties;
-import com.med.qa.rag.MedRetrievalFilters;
 import com.med.qa.rag.MedRetrievalProperties;
 import com.med.qa.rag.MedRetrievalQuery;
 import com.med.qa.rag.MedRetrievalService;
-import com.med.qa.rag.MedVectorStoreProperties;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -36,36 +35,29 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.document.Document;
-import org.springframework.ai.vectorstore.redis.RedisVectorStore;
-import org.testcontainers.containers.GenericContainer;
+import org.springframework.ai.vectorstore.pgvector.PgVectorStore;
+import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
-import redis.clients.jedis.HostAndPort;
-import redis.clients.jedis.JedisPooled;
 
 /**
- * End-to-end integration test of the medical RAG retrieval chain, run against a genuine Redis Stack
- * instance (RediSearch + JSON) spun up by Testcontainers.
+ * 医疗 RAG 检索链路的端到端集成测试，跑在 Testcontainers 启动的真实 PostgreSQL + pgvector 上。
  *
- * <h2>What is real and what is replaced</h2>
- * <p>Real: the official {@link RedisVectorStore} built by the very same
- * {@link VectorStoreConfig#buildVectorStore} the application context uses, the RediSearch index it
- * creates, the JSON documents written into Redis, the {@code TAG} filters translated by the official
- * store from the project's {@code FilterExpressionBuilder} expressions, {@link MedDocumentService},
- * {@link MedRetrievalService} and the official {@link QuestionAnswerAdvisor} assembled by
- * {@link MedRagAdvisorFactory}. Replaced: only the embedding gateway, by
- * {@link DeterministicEmbeddingModel} — see that class for why it cannot be reached from a test.</p>
+ * <h2>哪些是真的，哪些被替换</h2>
+ * <p>真的：用与应用上下文完全相同的 {@link VectorStoreConfig#buildVectorStore} 构建的官方
+ * {@link PgVectorStore}、它建出来的向量表与 HNSW 索引、写进 PostgreSQL 的文档行、官方 store 从
+ * 项目 {@code FilterExpressionBuilder} 表达式翻译出的 JSONPath 谓词、{@link MedDocumentService}、
+ * {@link MedRetrievalService}，以及 {@link MedRagAdvisorFactory} 组装的官方
+ * {@link QuestionAnswerAdvisor}。唯一被替换的是 embedding 网关：
+ * {@link DeterministicEmbeddingModel}，原因见该类说明。</p>
  *
- * <h2>The property under test</h2>
- * <p>Every retrieval is narrowed by the {@code tenant_id} / {@code dept_id} / {@code patient_id} tags
- * declared at ingestion time, and by nothing else. Concretely the suite proves that a consultation
- * cannot see another tenant's corpus, cannot see another department's corpus, cannot see another
- * patient's records, and that a department-wide query returns clinical guidelines only — never
- * somebody's chart. No text is ever parsed, tokenized or inspected by production code to reach that
- * conclusion; the decision is made entirely by RediSearch on the tags.</p>
+ * <h2>被测性质</h2>
+ * <p>每次检索都只按入库时声明的 {@code tenant_id} / {@code dept_id} / {@code patient_id} 元数据
+ * 收窄，不依赖别的任何东西。具体地，这套测试证明一次问诊看不到其他租户、其他科室、其他患者的
+ * 语料，而科室级查询只返回临床指南、绝不返回某个人的病历。生产代码从不解析、分词或检查文本，
+ * 隔离判定完全由 PostgreSQL 对元数据列的过滤完成。</p>
  *
- * <p>This is the coverage D30/D35 could not give: those suites exercise MySQL and the lock, while the
- * RAG layer had only offline mocks, so nothing proved that the filter expressions the project builds
- * are actually honoured by a real index.</p>
+ * <p>这是 D30/D35 给不了的覆盖：那两套测试验证的是 MySQL 与锁，RAG 层此前只有离线 mock，
+ * 没有任何东西证明项目构造的过滤表达式会被真实索引兑现。</p>
  */
 @ExtendWith(DockerAvailableCondition.class)
 class MedRagRetrievalIntegrationTest {
@@ -102,9 +94,12 @@ class MedRagRetrievalIntegrationTest {
     /** The retrieval guard rails the application ships with, so the suite tests the real policy. */
     private static MedRetrievalProperties retrievalProperties;
 
-    private static GenericContainer<?> redis;
-    private static JedisPooled jedis;
-    private static RedisVectorStore vectorStore;
+    /** pgvector 表名：每个集成测试类用自己的表，避免容器复用时互相污染。 */
+    private static final String TABLE_NAME = "med_rag_retrieval_it";
+
+    private static PostgreSQLContainer<?> postgres;
+    private static MedPgVectorJdbc pgVectorJdbc;
+    private static PgVectorStore vectorStore;
     private static MedDocumentService documentService;
     private static MedRetrievalService retrievalService;
     private static MedRagAdvisorFactory advisorFactory;
@@ -116,24 +111,30 @@ class MedRagRetrievalIntegrationTest {
         // itself skipped. DockerAvailableCondition deliberately leaves the class enabled in that case.
         IntegrationTestRequirements.verifyDockerAvailableForCurrentRun(DockerAvailabilityProbe.testcontainers());
 
-        redis = new GenericContainer<>(DockerImageName.parse(MedIntegrationImages.REDIS_STACK))
-                .withExposedPorts(6379);
-        redis.start();
+        postgres = new PostgreSQLContainer<>(DockerImageName.parse(MedIntegrationImages.PGVECTOR))
+                .withDatabaseName("med_vector")
+                .withUsername("med")
+                .withPassword("med");
+        postgres.start();
 
-        jedis = new JedisPooled(new HostAndPort(redis.getHost(), redis.getMappedPort(6379)));
-
-        MedVectorStoreProperties storeProperties = new MedVectorStoreProperties();
+        DeterministicEmbeddingModel embeddingModel = new DeterministicEmbeddingModel();
+        MedPgVectorProperties properties = new MedPgVectorProperties();
+        properties.setUrl(postgres.getJdbcUrl());
+        properties.setUsername(postgres.getUsername());
+        properties.setPassword(postgres.getPassword());
+        properties.setTableName(TABLE_NAME);
+        properties.setDimension(embeddingModel.dimensions());
+        pgVectorJdbc = new MedPgVectorJdbc(properties);
         retrievalProperties = new MedRetrievalProperties();
 
-        // The production wiring, not a test-only shortcut: same builder, same index topology, same
-        // TAG metadata fields. afterPropertiesSet() is what the Spring container calls in production,
-        // and it issues the FT.CREATE that the assertions below rely on.
+        // 生产接线，不是测试捷径：同一个 builder、同一套拓扑。afterPropertiesSet() 正是 Spring
+        // 容器在生产中会调用的生命周期钩子，它负责建表与建索引。
         vectorStore = VectorStoreConfig.buildVectorStore(
-                jedis, new DeterministicEmbeddingModel(), storeProperties, null);
+                pgVectorJdbc.jdbcTemplate(), embeddingModel, properties, null);
         vectorStore.afterPropertiesSet();
 
         documentService = new MedDocumentService(
-                vectorStore, storeProperties, new MedDocumentIngestionProperties(), Clock.systemUTC());
+                vectorStore, new MedDocumentIngestionProperties(), Clock.systemUTC());
         retrievalService = new MedRetrievalService(vectorStore, retrievalProperties);
         advisorFactory = new MedRagAdvisorFactory(
                 vectorStore, retrievalService, new MedRagAdvisorProperties());
@@ -143,34 +144,28 @@ class MedRagRetrievalIntegrationTest {
 
     @AfterAll
     static void stopInfrastructure() {
-        if (jedis != null) {
-            jedis.close();
+        if (pgVectorJdbc != null) {
+            pgVectorJdbc.close();
         }
-        if (redis != null) {
-            redis.stop();
+        if (postgres != null) {
+            postgres.stop();
         }
     }
 
     // ---------------------------------------------------------------------------------------------
-    // The index really indexes the isolation tags as TAG fields
+    // 元数据列真的带着隔离标签
     // ---------------------------------------------------------------------------------------------
 
     @Test
-    @DisplayName("RediSearch indexes tenant_id / dept_id / patient_id as TAG fields on a JSON index")
-    void indexDeclaresTheIsolationTagsAsTagFields() {
-        Set<String> indexes = jedis.ftList();
-        assertTrue(indexes.contains("med-doc-index"),
-                "the official store must have created its index, found " + indexes);
+    @DisplayName("tenant_id / dept_id / patient_id 过滤只命中科室共享指南")
+    void metadataColumnsCarryTheIsolationTags() {
+        List<String> ids = pgVectorJdbc.jdbcTemplate().queryForList(
+                "SELECT id FROM public." + TABLE_NAME
+                        + " WHERE metadata->>'tenant_id' = ? AND metadata->>'dept_id' = ?"
+                        + " AND metadata->>'patient_id' = ? ORDER BY id",
+                String.class, TENANT_A, DEPT_CARDIO, MedDocumentScope.SHARED_PATIENT_TAG);
 
-        // A raw RediSearch TAG query only parses when the field really is a TAG. If a future config
-        // change made one of them TEXT, this query would fail or match nothing — and tag-scoped
-        // isolation would be silently gone. The values are escaped with the same helper the
-        // production filter uses, because the fixture identifiers contain hyphens.
-        List<String> keys = rawSearchKeys(
-                "@tenant_id:{" + escape(TENANT_A) + "} @dept_id:{" + escape(DEPT_CARDIO) + "} "
-                        + "@patient_id:{" + escape(MedDocumentScope.SHARED_PATIENT_TAG) + "}");
-
-        assertEquals(List.of("med:doc:" + DOC_SHARED_CARDIO), keys,
+        assertEquals(List.of(DOC_SHARED_CARDIO), ids,
                 "only the department-wide cardiology guideline may match that triple of tags");
     }
 
@@ -351,36 +346,12 @@ class MedRagRetrievalIntegrationTest {
         return MedDocumentScope.ofPatient(tenant, dept, patient);
     }
 
-    /**
-     * Escapes a tag value for a raw RediSearch query, using the production helper so the test cannot
-     * drift from the escaping the filter expressions actually apply.
-     *
-     * @param value tag value, must not be {@code null}
-     * @return the escaped value, never {@code null}
-     */
-    private static String escape(String value) {
-        return MedRetrievalFilters.escapeTagValue(value);
-    }
-
     private static List<String> searchIds(MedDocumentScope scope, boolean includeSharedDocuments) {
         MedRetrievalQuery query = MedRetrievalQuery.builder(QUERY, scope)
                 .topK(TOP_K)
                 .includeSharedDocuments(includeSharedDocuments)
                 .build();
         return retrievalService.search(query).stream().map(Document::getId).toList();
-    }
-
-    /**
-     * Runs a raw RediSearch query straight through Jedis, bypassing the store, and returns the
-     * document keys in the order the server ranked them.
-     *
-     * @param query RediSearch query string, must not be {@code null}
-     * @return the matched keys, in server order, never {@code null}
-     */
-    private static List<String> rawSearchKeys(String query) {
-        return jedis.ftSearch("med-doc-index", query).getDocuments().stream()
-                .map(result -> result.getId())
-                .collect(Collectors.toList());
     }
 
     @SuppressWarnings("unchecked")

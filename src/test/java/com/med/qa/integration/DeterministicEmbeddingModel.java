@@ -19,7 +19,7 @@ import org.springframework.ai.embedding.EmbeddingResponse;
  * suite that started that model would need credentials, network access and a deterministic model
  * build — none of which belong in a repeatable integration test. The gateway is therefore the one
  * collaborator the suite replaces, exactly as the D34/D35 suites replace nothing but the daemon
- * probe. Everything downstream of it — {@code RedisVectorStore}, RediSearch, the JSON index, the
+ * probe. Everything downstream of it — {@code PgVectorStore}, the pgvector table and HNSW index, the
  * {@code TAG} filters, {@code FT.SEARCH} — stays real.</p>
  *
  * <h2>Scope of the substitution: text to vector, and nothing else</h2>
@@ -86,8 +86,7 @@ public final class DeterministicEmbeddingModel implements EmbeddingModel {
     /**
      * Returns the width of every vector this model produces.
      *
-     * <p>The official {@code RedisVectorStore} reads this value when it creates the RediSearch index,
-     * so a mismatch here would be rejected by Redis at write time.</p>
+     * <p>官方 {@code PgVectorStore} 在建向量列时读取该值，因此这里不一致会在写入时被 PostgreSQL 拒绝。</p>
      *
      * @return the configured number of dimensions, always {@code >= 1}
      */

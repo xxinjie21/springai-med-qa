@@ -17,6 +17,9 @@ public final class MedIntegrationImages {
     /** Redis Stack image backing the Redisson lock and the message cache in the integration tests. */
     public static final String REDIS_STACK = "redis/redis-stack:7.4.0-v3";
 
+    /** pgvector 镜像：RAG 集成测试在真实 PostgreSQL + pgvector 上跑检索链路。 */
+    public static final String PGVECTOR = "pgvector/pgvector:pg16";
+
     private MedIntegrationImages() {
     }
 }

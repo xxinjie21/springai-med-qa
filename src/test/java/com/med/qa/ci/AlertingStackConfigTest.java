@@ -248,9 +248,6 @@ class AlertingStackConfigTest {
                 "MedQaTargetDown",
                 "MedQaStorageUnavailable",
                 "MedQaStorageProbeFailed",
-                "MedQaRagIndexDegraded",
-                "MedQaRagIndexProbeFailed",
-                "MedQaRagIndexRebuildFailed",
                 "MedQaSessionRetentionFailed",
                 "MedQaSessionArchiveExportFailed",
                 "MedQaSessionArchiveMismatch",
@@ -307,65 +304,9 @@ class AlertingStackConfigTest {
     }
 
     @Test
-    @DisplayName("the D37 RAG index rule selects the code the vector-index monitor actually exports")
-    void ragIndexRuleMatchesTheExportedCode() throws IOException {
-        // The rule is worthless if the code string drifts from the one MedVectorIndexAlertMonitor
-        // raises: the metric exists, the rule parses, and it simply never fires.
-        assertThat(read("src/main/java/com/med/qa/alert/MedVectorIndexAlertMonitor.java"))
-                .contains("rag-index-degraded");
-        assertThat(read(ALERT_RULES)).contains("code=\"rag-index-degraded\"");
-        assertThat(read(ALERT_RULES)).contains("component: vector-index");
-        // A degraded index degrades answers but does not stop consultations, so it must not page.
-        assertThat(read(ALERT_RULES)).contains("MedQaRagIndexDegraded");
-    }
-
-    @Test
-    @DisplayName("the D43 probe-failure rule selects the code the monitor exports and pages for it")
-    void ragIndexProbeFailureRuleMatchesTheExportedCode() throws IOException {
-        // D43 made the CRITICAL branch reachable. A reachable alert with no rule on it would only land
-        // in the log and the metric, which is half a fix: the point of CRITICAL is that it pages.
-        assertThat(read("src/main/java/com/med/qa/alert/MedVectorIndexAlertMonitor.java"))
-                .contains("rag-index-probe-failed");
-        assertThat(read(ALERT_RULES)).contains("code=\"rag-index-probe-failed\"");
-        assertThat(read(ALERT_RULES)).contains("MedQaRagIndexProbeFailed");
-        // And it must stay distinguishable from the degradation notice it used to be collapsed into.
-        assertThat(read(ALERT_RULES)).contains("reason=unreachable");
-    }
-
-    @Test
-    @DisplayName("the vector-index monitoring switches are documented in application.yml")
-    void ragIndexPropertiesAreDeclared() {
-        List<String> variables = List.of(
-                "MED_RAG_INDEX_ENABLED",
-                "MED_RAG_INDEX_CHECK_INTERVAL",
-                "MED_RAG_INDEX_INITIAL_DELAY");
-
-        variables.forEach(variable -> assertThat(applicationYml)
-                .as("%s must be a real placeholder", variable)
-                .contains(variable));
-        // The expectation the probe compares the live index against has to be declared, not implied.
-        assertThat(applicationYml).contains("expected-tag-fields:");
-    }
-
-    @Test
-    @DisplayName("the D38 rebuild rule selects the code the rebuilder actually exports")
-    void rebuildRuleMatchesTheExportedCode() throws IOException {
-        // Same trap as the degradation rule: the code string in the rule and the constant the
-        // rebuilder raises are two separate literals that have to agree. A drifted one leaves a rule
-        // that parses, scrapes and never fires - exactly during the incident it exists for.
-        assertThat(read("src/main/java/com/med/qa/rag/MedVectorIndexRebuilder.java"))
-                .contains("rag-index-rebuild-failed");
-        assertThat(read(ALERT_RULES)).contains("code=\"rag-index-rebuild-failed\"");
-        assertThat(read(ALERT_RULES)).contains("MedQaRagIndexRebuildFailed");
-        // A failed rebuild can leave the index unusable, which is worse than the drift it repaired,
-        // so this rule must page rather than warn.
-        assertThat(read(ALERT_RULES)).contains("severity: critical");
-    }
-
-    @Test
     @DisplayName("the D47 retention rule selects the code the scheduler actually exports")
     void retentionRuleMatchesTheExportedCode() throws IOException {
-        // Same two-literals trap as the RAG rules: the code string in the rule and the constant the
+        // Same two-literals trap as the storage rules: the code string in the rule and the constant the
         // scheduler raises are declared in different files and must agree. A drifted one leaves a rule
         // that parses, scrapes and never fires - and the failure it exists for (a retention job that
         // stopped running) looks exactly like a hospital with no abandoned sessions.
@@ -657,7 +598,6 @@ class AlertingStackConfigTest {
                 MedAuditLogRetentionScheduler.COMPONENT))
                 .allSatisfy(component -> assertThat(Pattern.matches(selector, component)).isTrue());
         assertThat(Pattern.matches(selector, "storage")).isFalse();
-        assertThat(Pattern.matches(selector, "vector-index")).isFalse();
         assertThat(read(ALERT_RULES)).contains("component=~\"" + selector + "\"");
     }
 
@@ -711,27 +651,6 @@ class AlertingStackConfigTest {
         // switched off.
         assertThat(applicationYml).doesNotContain("MED_JOB_LEDGER_ENABLED");
         assertThat(applicationYml).doesNotContain("med.job.enabled");
-    }
-
-    @Test
-    @DisplayName("the rebuild switches are declared in application.yml and default to off")
-    void rebuildPropertiesAreDeclared() {
-        List<String> variables = List.of(
-                "MED_RAG_INDEX_REBUILD_ENABLED",
-                "MED_RAG_INDEX_REBUILD_ALLOW_DELETE",
-                "MED_RAG_INDEX_REBUILD_LOCK_WAIT",
-                "MED_RAG_INDEX_REBUILD_LOCK_LEASE",
-                "MED_RAG_INDEX_REBUILD_BATCH_SIZE",
-                "MED_RAG_INDEX_REBUILD_MAX_DOCUMENTS");
-
-        variables.forEach(variable -> assertThat(applicationYml)
-                .as("%s must be a real placeholder", variable)
-                .contains(variable));
-        // The only code path that can drop a search index must not be on by default, and the
-        // destructive mode must need a second, independent key.
-        assertThat(applicationYml).contains("enabled: ${MED_RAG_INDEX_REBUILD_ENABLED:false}");
-        assertThat(applicationYml)
-                .contains("allow-document-deletion: ${MED_RAG_INDEX_REBUILD_ALLOW_DELETE:false}");
     }
 
     // ---------------------------------------------------------------- alertmanager

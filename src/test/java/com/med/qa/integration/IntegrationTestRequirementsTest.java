@@ -184,5 +184,6 @@ class IntegrationTestRequirementsTest {
     void imageCoordinatesAreTheExpectedGaTags() {
         assertThat(MedIntegrationImages.MYSQL).isEqualTo("mysql:8.0.36");
         assertThat(MedIntegrationImages.REDIS_STACK).isEqualTo("redis/redis-stack:7.4.0-v3");
+        assertThat(MedIntegrationImages.PGVECTOR).isEqualTo("pgvector/pgvector:pg16");
     }
 }

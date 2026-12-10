@@ -14,20 +14,12 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Context-level guard tests of the tag-filtered retrieval wiring.
+ * 带标签过滤的检索接线的上下文级守护测试。
  *
- * <p>The retrieval service is an eager singleton so the RAG advisor of the next iteration can inject
- * it directly, but the vector store it queries opens a Redis connection and creates the search index
- * on first use. These tests pin that wiring the service does not drag the store into the startup
- * path, which is what keeps the whole suite runnable without middleware. They also assert the
- * retrieval guard rails bind from {@code application.yml} and that a {@link SearchRequest} can be
- * assembled offline — the request construction path never touches the store.</p>
- *
- * <p>The alert chain is switched off here on purpose. {@code MedVectorIndexAlertMonitor} is a
- * scheduled bean that polls the vector-index health indicator, and that probe resolves the lazy Jedis
- * client — one minute into the context's life, whenever that happens to be. Without the switch these
- * assertions would be measuring elapsed wall-clock time instead of the laziness of the wiring, and
- * they would fail as soon as this shared context outlived the monitor's initial delay.</p>
+ * <p>检索服务是急切实例，方便下一轮的 RAG advisor 直接注入；但它查询的向量存储在第一次使用时
+ * 才连 PostgreSQL 并建表。这些测试钉住「接好服务不会把向量存储拖进启动路径」，这正是整套测试在
+ * 没有中间件时仍可运行的原因。它们同时断言检索护栏从 {@code application.yml} 绑定，并且
+ * {@link SearchRequest} 能在离线状态下组装完成——请求组装路径从不触碰向量存储。</p>
  */
 @SpringBootTest
 @TestPropertySource(properties = {"spring.flyway.enabled=false", "med.alert.enabled=false"})
@@ -50,7 +42,6 @@ class MedRetrievalContextTest {
     @DisplayName("wiring the service does not instantiate the vector store")
     void vectorStoreStaysUninstantiated() {
         assertThat(context.getBeanFactory().containsSingleton(VectorStoreConfig.VECTOR_STORE)).isFalse();
-        assertThat(context.getBeanFactory().containsSingleton(VectorStoreConfig.VECTOR_STORE_JEDIS)).isFalse();
     }
 
     @Test

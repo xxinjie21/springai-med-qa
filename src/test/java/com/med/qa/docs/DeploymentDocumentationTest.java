@@ -166,24 +166,17 @@ class DeploymentDocumentationTest {
     }
 
     @Test
-    @DisplayName("the handbook documents the D43 alert delivery order and the probe-failure signal")
+    @DisplayName("the handbook documents the alert delivery order")
     void alertDeliveryOrderIsDocumented() {
-        // Two behaviours an operator must be able to reason about from the handbook alone: an alert is
-        // recorded only after it was delivered (so a totally failed delivery is retried, not swallowed
-        // for the cooldown), and reason=unreachable is a different incident from index-missing.
+        // An alert is recorded only after it was delivered, so a totally failed delivery is retried
+        // instead of being swallowed for the cooldown window.
         assertThat(handbook).contains("7.5");
-        assertThat(handbook).contains("AlertDeliveryContractTest");
-        assertThat(handbook).contains("reason=unreachable");
-        assertThat(handbook).contains("MedQaRagIndexProbeFailed");
-        assertThat(handbook).contains("MedQaRagIndexDegraded");
-        // The triage commands have to be in the handbook: an on-call engineer needs the read, not a
+        assertThat(handbook).contains("putIfAbsent");
+        assertThat(handbook).contains("containsKey");
+        assertThat(handbook).contains("MedAlertNotifierTest");
+        // The triage command has to be in the handbook: an on-call engineer needs the read, not a
         // description of the read.
         assertThat(handbook).contains("med:alert:dedupe");
-        assertThat(handbook).contains("med-vector-index");
-        // And the reason the severity split cannot live in the monitor must be stated, otherwise the
-        // next reader will "simplify" it back into the unreachable form.
-        assertThat(handbook).contains("AbstractHealthIndicator#health()");
-        assertThat(handbook).contains("final");
     }
 
     @Test
@@ -214,8 +207,8 @@ class DeploymentDocumentationTest {
         assertThat(handbook).contains("EmbeddingMetadataContractTest");
         assertThat(handbook).contains("excludedEmbedMetadataKeys");
         assertThat(handbook).contains("BOOT-INF/classes/application.yml");
-        // Turning EMBED off must never be described as costing the tag filter.
-        assertThat(handbook).contains("med.rag.vector-store.metadata-fields");
+        // Turning EMBED off must never be described as costing the metadata filter.
+        assertThat(handbook).contains("$.tenant_id");
     }
 
     @Test
@@ -527,9 +520,11 @@ class DeploymentDocumentationTest {
                 "MED_CHAT_STREAM_TIMEOUT",
                 "MED_LOCK_LEASE_TIME",
                 "MED_LOCK_WATCHDOG_TIMEOUT",
-                "MED_RAG_INDEX_NAME",
-                "MED_RAG_KEY_PREFIX",
-                "MED_RAG_VECTOR_ALGORITHM",
+                "MED_PGVECTOR_URL",
+                "MED_PGVECTOR_USERNAME",
+                "MED_PGVECTOR_PASSWORD",
+                "MED_PGVECTOR_TABLE",
+                "MED_PGVECTOR_SCHEMA",
                 "MED_RAG_TOP_K",
                 "MED_RAG_ADVISOR_ORDER",
                 "MED_AUDIT_LOG_RETENTION_ENABLED",
@@ -600,11 +595,12 @@ class DeploymentDocumentationTest {
     }
 
     @Test
-    @DisplayName("the Redis Stack prerequisite matches the image the compose stack runs")
-    void redisStackPrerequisiteMatchesComposeImage() {
+    @DisplayName("the Redis cache and pgvector images match the compose stack")
+    void middlewarePrerequisitesMatchCompose() {
         assertThat(handbook).contains("redis/redis-stack");
-        assertThat(handbook).contains("RediSearch");
+        assertThat(handbook).contains("pgvector/pgvector");
         assertThat(compose).contains("image: redis/redis-stack");
+        assertThat(compose).contains("image: pgvector/pgvector");
     }
 
     @Test
@@ -618,47 +614,21 @@ class DeploymentDocumentationTest {
     }
 
     @Test
-    @DisplayName("the handbook documents the RAG retrieval integration test and the tag-escaping defect")
+    @DisplayName("the handbook documents the RAG retrieval integration test and the raw JSONPath rule")
     void ragRetrievalVerificationIsDocumented() {
         assertThat(handbook).contains("MedRagRetrievalIntegrationTest");
         assertThat(handbook).contains("DeterministicEmbeddingModel");
-        assertThat(handbook).contains("escapeTagValue");
-        assertThat(handbook).contains("RedisFilterExpressionConverter");
-        assertThat(handbook).contains("Syntax error");
+        assertThat(handbook).contains("JSONPath");
+        assertThat(handbook).contains("MedDocumentScope.requireTag");
     }
 
     @Test
-    @DisplayName("the handbook documents the D37 vector-index health component and how to react to each reason")
-    void vectorIndexHealthComponentIsDocumented() {
-        assertThat(handbook).contains("med-vector-index");
-        assertThat(handbook).contains("MedVectorIndexProbe");
-        assertThat(handbook).contains("MedVectorIndexHealthIndicator");
-        assertThat(handbook).contains("MedVectorIndexAlertMonitor");
-        // Every reason the component can report must have a documented operator response.
-        assertThat(handbook).contains("index-missing");
-        assertThat(handbook).contains("schema-drift");
-        assertThat(handbook).contains("unreachable");
-        assertThat(handbook).contains("MED_RAG_INDEX_ENABLED");
-        assertThat(handbook).contains("rag-index-degraded");
-        assertThat(handbook).contains("MedQaRagIndexDegraded");
-    }
-
-    @Test
-    @DisplayName("the handbook documents the D38 controlled rebuild and how to react to a degraded index")
-    void vectorIndexRebuildIsDocumented() {
-        assertThat(handbook).contains("MedVectorIndexRebuilder");
-        assertThat(handbook).contains("MedIndexRebuildReport");
-        assertThat(handbook).contains("med:lock:rag:index:rebuild:");
-        assertThat(handbook).contains("FT.DROPINDEX");
-        assertThat(handbook).contains("INDEX_ONLY");
-        assertThat(handbook).contains("DROP_AND_REINGEST");
-        assertThat(handbook).contains("MED_RAG_INDEX_REBUILD_ENABLED");
-        assertThat(handbook).contains("MED_RAG_INDEX_REBUILD_ALLOW_DELETE");
-        // Every alert code the rebuild raises must be listed with its severity.
-        assertThat(handbook).contains("rag-index-rebuild-completed");
-        assertThat(handbook).contains("rag-index-rebuild-skipped");
-        assertThat(handbook).contains("rag-index-rebuild-failed");
-        assertThat(handbook).contains("MedQaRagIndexRebuildFailed");
+    @DisplayName("the handbook documents the pgvector wiring and the no-DataSource rule")
+    void pgVectorWiringIsDocumented() {
+        assertThat(handbook).contains("med.rag.pgvector");
+        assertThat(handbook).contains("MedPgVectorJdbc");
+        assertThat(handbook).contains("不是 `DataSource`");
+        assertThat(handbook).contains("med_document_vector");
     }
 
     @Test
@@ -673,7 +643,7 @@ class DeploymentDocumentationTest {
         assertThat(handbook).contains("is below the required");
         assertThat(handbook).contains("best-ranked document is");
         assertThat(handbook).contains("out-of-scope documents were returned");
-        assertThat(handbook).contains("vector-algorithm");
+        assertThat(handbook).contains("MED_RAG_SIMILARITY_THRESHOLD");
     }
 
     @Test

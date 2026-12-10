@@ -11,18 +11,13 @@ import org.springframework.test.context.TestPropertySource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Context-level guard tests of the document ingestion wiring.
+ * 文档入库接线的上下文级守护测试。
  *
- * <p>The service is an eager singleton so it can be injected by the RAG admin endpoints, but the
- * vector store it writes to opens a Redis connection and creates the search index on first use.
- * These tests pin that wiring the service does not drag the store into the startup path, which is
- * what keeps the whole suite runnable without middleware.</p>
+ * <p>服务本身是急切实例，好让 RAG 管理端点能注入它；但它写入的向量存储在第一次使用时才连
+ * PostgreSQL 并建表。这些测试钉住「接好服务不会把向量存储拖进启动路径」，这正是整套测试在没有
+ * 中间件时仍可运行的原因。</p>
  *
- * <p>The alert chain is switched off here on purpose. {@code MedVectorIndexAlertMonitor} is a
- * scheduled bean that polls the vector-index health indicator, and that probe resolves the lazy Jedis
- * client — one minute into the context's life, whenever that happens to be. Without the switch these
- * assertions would be measuring elapsed wall-clock time instead of the laziness of the wiring, and
- * they would fail as soon as this shared context outlived the monitor's initial delay.</p>
+ * <p>这里刻意关掉告警链：它会让共享上下文少做与本次断言无关的调度工作。</p>
  */
 @SpringBootTest
 @TestPropertySource(properties = {"spring.flyway.enabled=false", "med.alert.enabled=false"})
@@ -35,21 +30,20 @@ class MedDocumentIngestionContextTest {
     private MedDocumentService documentService;
 
     @Test
-    @DisplayName("the ingestion service is available to the application")
+    @DisplayName("入库服务已装配到应用上下文")
     void serviceIsWired() {
         assertThat(documentService).isNotNull();
         assertThat(context.getBeanNamesForType(MedDocumentService.class)).hasSize(1);
     }
 
     @Test
-    @DisplayName("wiring the service does not instantiate the vector store")
+    @DisplayName("接好服务不会实例化向量存储")
     void vectorStoreStaysUninstantiated() {
         assertThat(context.getBeanFactory().containsSingleton(VectorStoreConfig.VECTOR_STORE)).isFalse();
-        assertThat(context.getBeanFactory().containsSingleton(VectorStoreConfig.VECTOR_STORE_JEDIS)).isFalse();
     }
 
     @Test
-    @DisplayName("documents can be assembled offline, without embedding or Redis")
+    @DisplayName("文档可以在离线状态下组装，不需要 embedding 或 PostgreSQL")
     void documentsAreAssembledOffline() {
         var document = documentService.toDocument(MedDocumentRequest.of("triage protocol",
                 MedDocumentScope.ofDepartment("hosp-1", "cardiology")));
@@ -63,22 +57,17 @@ class MedDocumentIngestionContextTest {
     }
 
     @Test
-    @DisplayName("the ingestion guard rails are bound from application.yml")
-    void ingestionPropertiesAreBound() {
+    @DisplayName("入库护栏与 pgvector 拓扑都已从 application.yml 绑定")
+    void ingestionAndVectorPropertiesAreBound() {
         MedDocumentIngestionProperties properties = context.getBean(MedDocumentIngestionProperties.class);
 
         assertThat(properties.getBatchSize()).isEqualTo(25);
         assertThat(properties.getMaxContentLength()).isEqualTo(20_000);
         assertThat(properties.getMaxDocumentsPerRequest()).isEqualTo(500);
-    }
 
-    @Test
-    @DisplayName("the indexed tag fields match the tags the ingestion service writes")
-    void indexedTagsMatchIngestedTags() {
-        MedVectorStoreProperties storeProperties = context.getBean(MedVectorStoreProperties.class);
-
-        assertThat(storeProperties.getMetadataFields())
-                .extracting(MedVectorStoreProperties.MetadataFieldSpec::getName)
-                .containsAll(MedDocumentScope.RESERVED_METADATA_KEYS);
+        MedPgVectorProperties pgVector = context.getBean(MedPgVectorProperties.class);
+        assertThat(pgVector.getTableName()).isEqualTo("med_document_vector");
+        assertThat(pgVector.getSchemaName()).isEqualTo("public");
+        assertThat(pgVector.getDimension()).isEqualTo(1536);
     }
 }

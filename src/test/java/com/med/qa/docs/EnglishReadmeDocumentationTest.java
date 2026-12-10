@@ -122,7 +122,7 @@ class EnglishReadmeDocumentationTest {
     @DisplayName("the architecture diagram is a real Mermaid graph, not a description of one")
     void architectureDiagramIsRendered() {
         assertThat(english).contains("```mermaid");
-        assertThat(english).contains("RedisVectorStore");
+        assertThat(english).contains("PgVectorStore");
         assertThat(english).contains("ShardingSphere");
         assertThat(english).contains("QuestionAnswerAdvisor");
         assertThat(english).contains("MessageWindowChatMemory");
@@ -216,46 +216,23 @@ class EnglishReadmeDocumentationTest {
     }
 
     @Test
-    @DisplayName("the RAG chapter documents the RediSearch tag escaping and the defect it prevents")
+    @DisplayName("the RAG chapter documents raw JSONPath values and the characters a scope cannot carry")
     void ragChapterDocumentsTagEscaping() {
-        assertThat(english).contains("escapeTagValue");
+        assertThat(english).contains("JSONPath");
         assertThat(english).contains("MedRetrievalFilters");
-        assertThat(english).contains("RedisFilterExpressionConverter");
-        assertThat(english).contains("Syntax error");
+        assertThat(english).contains("MedDocumentScope.requireTag");
         assertThat(english).contains("MedRagRetrievalIntegrationTest");
         assertThat(english).contains("DeterministicEmbeddingModel");
     }
 
     @Test
-    @DisplayName("the English README documents the D37 vector-index probe and its two silent failure modes")
-    void ragChapterDocumentsTheVectorIndexProbe() {
-        assertThat(english).contains("MedVectorIndexProbe");
-        assertThat(english).contains("MedVectorIndexHealthIndicator");
-        assertThat(english).contains("MedVectorIndexAlertMonitor");
-        assertThat(english).contains("MedVectorIndexProbeIntegrationTest");
-        assertThat(english).contains("index-missing");
-        assertThat(english).contains("schema-drift");
-        assertThat(english).contains("expected-tag-fields");
-        assertThat(english).contains("MED_RAG_INDEX_ENABLED");
-        assertThat(english).contains("FT.INFO");
-        // The deployment note matters: without the switch a plain-Redis deployment would be unhealthy.
-        assertThat(english).contains("Redis Stack");
-    }
-
-    @Test
-    @DisplayName("the English README documents the D38 controlled rebuild and why the safe mode is the default")
-    void ragChapterDocumentsTheControlledRebuild() {
-        assertThat(english).contains("MedVectorIndexRebuilder");
-        assertThat(english).contains("MedIndexRebuildReport");
-        assertThat(english).contains("MedIndexRebuildIntegrationTest");
-        assertThat(english).contains("FT.DROPINDEX");
-        assertThat(english).contains("INDEX_ONLY");
-        assertThat(english).contains("DROP_AND_REINGEST");
-        assertThat(english).contains("MED_RAG_INDEX_REBUILD_ENABLED");
-        assertThat(english).contains("MED_RAG_INDEX_REBUILD_ALLOW_DELETE");
-        assertThat(english).contains("med:lock:rag:index:rebuild:");
-        // The reason the capability is off by default has to be stated, not implied.
-        assertThat(english).contains("off by default");
+    @DisplayName("the English README documents the pgvector wiring and the no-DataSource rule")
+    void ragChapterDocumentsThePgVectorWiring() {
+        assertThat(english).contains("PgVectorStore");
+        assertThat(english).contains("med.rag.pgvector");
+        assertThat(english).contains("MedPgVectorJdbc");
+        assertThat(english).contains("not a DataSource bean");
+        assertThat(english).contains("PostgreSQL + pgvector");
     }
 
     @Test
@@ -330,18 +307,11 @@ class EnglishReadmeDocumentationTest {
     }
 
     @Test
-    @DisplayName("the English README documents the D43 alert delivery order and probe-failure signal")
+    @DisplayName("the English README documents the alert delivery order")
     void alertChapterDocumentsTheDeliveryContract() {
-        assertThat(english).contains("AlertDeliveryContractTest");
         assertThat(english).contains("putIfAbsent");
         assertThat(english).contains("containsKey");
-        assertThat(english).contains("isProbeFailure");
-        assertThat(english).contains("rag-index-probe-failed");
-        assertThat(english).contains("MedQaRagIndexProbeFailed");
-        // Why the split lives in the indicator and not in the monitor: without it a later reader will
-        // "simplify" the code back into the form where the branch is unreachable.
-        assertThat(english).contains("final");
-        assertThat(english).contains("AbstractHealthIndicator");
+        assertThat(english).contains("MedAlertNotifierTest");
     }
 
     @Test
@@ -370,8 +340,8 @@ class EnglishReadmeDocumentationTest {
         assertThat(english).contains("SAFE_METADATA_MODE");
         assertThat(english).contains("DefaultContentFormatter");
         assertThat(english).contains("excludedEmbedMetadataKeys");
-        // Turning EMBED off must never be described as costing the tag filter.
-        assertThat(english).contains("med.rag.vector-store.metadata-fields");
+        // Turning EMBED off must never be described as costing the metadata filter.
+        assertThat(english).contains("$.tenant_id");
     }
 
     @Test

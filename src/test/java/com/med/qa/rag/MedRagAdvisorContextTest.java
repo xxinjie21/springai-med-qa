@@ -14,19 +14,12 @@ import org.springframework.test.context.TestPropertySource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Context-level guard tests of the RAG advisor factory wiring.
+ * RAG advisor 工厂接线的上下文级守护测试。
  *
- * <p>The factory is an eager singleton that injects the vector store {@link org.springframework.context.annotation.Lazy},
- * so it must assemble advisors offline — without a Redis Stack connection. These tests pin that
- * wiring the factory does not drag the store into the startup path, and that a scoped advisor can be
- * built from a real Spring context (the isolation filter expression is the same one the retrieval
- * service uses).</p>
- *
- * <p>The alert chain is switched off here on purpose. {@code MedVectorIndexAlertMonitor} is a
- * scheduled bean that polls the vector-index health indicator, and that probe resolves the lazy Jedis
- * client — one minute into the context's life, whenever that happens to be. Without the switch these
- * assertions would be measuring elapsed wall-clock time instead of the laziness of the wiring, and
- * they would fail as soon as this shared context outlived the monitor's initial delay.</p>
+ * <p>工厂是急切实例，通过 {@link org.springframework.context.annotation.Lazy} 注入向量存储，
+ * 因此必须能在离线状态下组装 advisor，不需要连接 PostgreSQL。这些测试钉住「接好工厂不会把向量
+ * 存储拖进启动路径」，并验证真实 Spring 上下文能构建带作用域的 advisor（隔离过滤表达式与检索
+ * 服务使用的是同一份）。</p>
  */
 @SpringBootTest
 @TestPropertySource(properties = {"spring.flyway.enabled=false", "med.alert.enabled=false"})
@@ -60,7 +53,6 @@ class MedRagAdvisorContextTest {
     @DisplayName("wiring the factory does not instantiate the vector store")
     void vectorStoreStaysUninstantiated() {
         assertThat(context.getBeanFactory().containsSingleton(VectorStoreConfig.VECTOR_STORE)).isFalse();
-        assertThat(context.getBeanFactory().containsSingleton(VectorStoreConfig.VECTOR_STORE_JEDIS)).isFalse();
     }
 
     @Test

@@ -146,6 +146,9 @@ class CiIntegrationStageConfigTest {
         assertThat(workflowText)
                 .as("the workflow must pull %s", MedIntegrationImages.REDIS_STACK)
                 .contains("docker pull " + MedIntegrationImages.REDIS_STACK);
+        assertThat(workflowText)
+                .as("the workflow must pull %s", MedIntegrationImages.PGVECTOR)
+                .contains("docker pull " + MedIntegrationImages.PGVECTOR);
 
         Map<String, Object> cacheStep = steps.stream()
                 .filter(step -> String.valueOf(step.get("uses")).startsWith("actions/cache"))
@@ -159,7 +162,8 @@ class CiIntegrationStageConfigTest {
         assertThat(key)
                 .as("the cache key must change when a middleware tag changes")
                 .contains(versionOf(MedIntegrationImages.MYSQL))
-                .contains(versionOf(MedIntegrationImages.REDIS_STACK));
+                .contains(versionOf(MedIntegrationImages.REDIS_STACK))
+                .contains(versionOf(MedIntegrationImages.PGVECTOR));
 
         // Restoring and saving are gated on the cache outcome, so a hit skips the pull entirely.
         Map<String, Object> loadStep = stepRunning("docker load");

@@ -52,7 +52,7 @@ class MedDocumentServiceDeleteTest {
     @BeforeEach
     void setUp() {
         vectorStore = mock(VectorStore.class);
-        service = new MedDocumentService(vectorStore, new MedVectorStoreProperties(),
+        service = new MedDocumentService(vectorStore,
                 new MedDocumentIngestionProperties(),
                 Clock.fixed(Instant.ofEpochMilli(1_723_000_000_000L), ZoneOffset.UTC));
     }

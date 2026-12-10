@@ -5,13 +5,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.vectorstore.filter.Filter;
 import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
-import org.springframework.ai.vectorstore.redis.RedisFilterExpressionConverter;
-import org.springframework.ai.vectorstore.redis.RedisVectorStore;
-
-import redis.clients.jedis.search.Schema;
+import org.springframework.ai.vectorstore.pgvector.PgVectorFilterExpressionConverter;
 
 import java.lang.reflect.InvocationTargetException;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,13 +17,11 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 /**
- * Unit tests of the tag filter factory.
+ * 标签过滤工厂的单元测试。
  *
- * <p>Two levels are asserted. The structural tests pin the {@link Filter.Expression} tree handed to
- * the vector store; the conversion tests run the official
- * {@link RedisFilterExpressionConverter} over that tree and check the RediSearch query it produces,
- * which is what actually decides whether a document can be reached. Neither needs a Redis
- * instance.</p>
+ * <p>断言分两层。结构测试钉住交给向量存储的 {@link Filter.Expression} 树；转换测试用官方
+ * {@link PgVectorFilterExpressionConverter} 跑一遍这棵树，检查它生成的 JSONPath 谓词，因为
+ * 真正决定文档能否被检索到的就是这段谓词。两层都不需要 PostgreSQL 实例。</p>
  */
 class MedRetrievalFiltersTest {
 
@@ -37,13 +31,8 @@ class MedRetrievalFiltersTest {
 
     private static final String PATIENT = "p9001";
 
-    private static final List<RedisVectorStore.MetadataField> TAG_FIELDS = List.of(
-            new RedisVectorStore.MetadataField(MedDocumentScope.METADATA_TENANT_ID, Schema.FieldType.TAG),
-            new RedisVectorStore.MetadataField(MedDocumentScope.METADATA_DEPT_ID, Schema.FieldType.TAG),
-            new RedisVectorStore.MetadataField(MedDocumentScope.METADATA_PATIENT_ID, Schema.FieldType.TAG));
-
-    private static String toRedisQuery(Filter.Expression expression) {
-        return new RedisFilterExpressionConverter(TAG_FIELDS).convertExpression(expression);
+    private static String toJsonPath(Filter.Expression expression) {
+        return new PgVectorFilterExpressionConverter().convertExpression(expression);
     }
 
     private static Filter.Expression rightOf(Filter.Expression expression) {
@@ -184,9 +173,9 @@ class MedRetrievalFiltersTest {
         }
 
         @Test
-        @DisplayName("the official converter turns a patient scope into a three-tag redisearch query")
+        @DisplayName("official converter turns a patient scope into a three-tag JSONPath predicate")
         void patientScopeConvertsToTagQuery() {
-            String query = toRedisQuery(
+            String query = toJsonPath(
                     MedRetrievalFilters.scope(MedDocumentScope.ofPatient(TENANT, DEPT, PATIENT)));
 
             assertThat(query)
@@ -196,24 +185,24 @@ class MedRetrievalFiltersTest {
                     .contains(DEPT)
                     .contains(MedDocumentScope.METADATA_PATIENT_ID)
                     .contains(PATIENT)
-                    .contains("shared");
+                    .contains(MedDocumentScope.SHARED_PATIENT_TAG);
         }
 
         @Test
         @DisplayName("a department query never mentions a patient identifier")
         void departmentScopeQueryHasNoPatientId() {
-            String query = toRedisQuery(
+            String query = toJsonPath(
                     MedRetrievalFilters.scope(MedDocumentScope.ofDepartment(TENANT, DEPT)));
 
-            assertThat(query).contains("shared").doesNotContain(PATIENT);
+            assertThat(query).contains(MedDocumentScope.SHARED_PATIENT_TAG).doesNotContain(PATIENT);
         }
 
         @Test
         @DisplayName("two departments of the same tenant produce different queries")
         void differentDepartmentsAreIsolated() {
-            String cardiology = toRedisQuery(
+            String cardiology = toJsonPath(
                     MedRetrievalFilters.scope(MedDocumentScope.ofDepartment(TENANT, DEPT)));
-            String neurology = toRedisQuery(
+            String neurology = toJsonPath(
                     MedRetrievalFilters.scope(MedDocumentScope.ofDepartment(TENANT, "neuro")));
 
             assertThat(cardiology).isNotEqualTo(neurology);
@@ -346,116 +335,47 @@ class MedRetrievalFiltersTest {
     }
 
     @Nested
-    @DisplayName("escapeTagValue")
-    class TagEscaping {
-
-        @Test
-        @DisplayName("an identifier made of ordinary characters is returned unchanged")
-        void plainIdentifiersAreUntouched() {
-            assertThat(MedRetrievalFilters.escapeTagValue(TENANT)).isEqualTo(TENANT);
-            assertThat(MedRetrievalFilters.escapeTagValue(DEPT)).isEqualTo(DEPT);
-            assertThat(MedRetrievalFilters.escapeTagValue(PATIENT)).isEqualTo(PATIENT);
-            assertThat(MedRetrievalFilters.escapeTagValue(MedDocumentScope.SHARED_PATIENT_TAG))
-                    .isEqualTo(MedDocumentScope.SHARED_PATIENT_TAG);
-        }
-
-        @Test
-        @DisplayName("every character RediSearch reserves in a TAG query gets a backslash")
-        void everyReservedCharacterIsEscaped() {
-            MedRetrievalFilters.REDISEARCH_TAG_SPECIAL_CHARACTERS.chars().forEach(character -> {
-                String value = String.valueOf((char) character);
-
-                assertThat(MedRetrievalFilters.escapeTagValue(value))
-                        .as("'%s' must be escaped", value)
-                        .isEqualTo("\\" + value);
-            });
-        }
-
-        @Test
-        @DisplayName("a UUID-shaped identifier keeps its hyphens, escaped")
-        void uuidShapedIdentifierIsEscaped() {
-            String uuid = "3f2b8c1e-1a2b-4c5d-8e9f-0123456789ab";
-
-            assertThat(MedRetrievalFilters.escapeTagValue(uuid))
-                    .isEqualTo("3f2b8c1e\\-1a2b\\-4c5d\\-8e9f\\-0123456789ab");
-        }
-
-        @Test
-        @DisplayName("an already escaped value is escaped once more, never interpreted")
-        void backslashItselfIsEscaped() {
-            assertThat(MedRetrievalFilters.escapeTagValue("a\\b")).isEqualTo("a\\\\b");
-        }
-
-        @Test
-        @DisplayName("a null value is a programming error")
-        void nullValueIsRejected() {
-            assertThatIllegalArgumentException()
-                    .isThrownBy(() -> MedRetrievalFilters.escapeTagValue(null))
-                    .withMessageContaining("tag value must not be null");
-        }
-
-        @Test
-        @DisplayName("escapeAllTagValues escapes every entry in order")
-        void allValuesAreEscapedInOrder() {
-            assertThat(MedRetrievalFilters.escapeAllTagValues(List.of("p-1", MedDocumentScope.SHARED_PATIENT_TAG)))
-                    .containsExactly("p\\-1", MedDocumentScope.SHARED_PATIENT_TAG);
-        }
-
-        @Test
-        @DisplayName("escapeAllTagValues rejects a null list or a null entry")
-        void malformedValueListIsRejected() {
-            assertThatIllegalArgumentException()
-                    .isThrownBy(() -> MedRetrievalFilters.escapeAllTagValues(null))
-                    .withMessageContaining("tag values must not be null");
-
-            List<Object> withNull = Arrays.asList("p-1", null);
-            assertThatIllegalArgumentException()
-                    .isThrownBy(() -> MedRetrievalFilters.escapeAllTagValues(withNull))
-                    .withMessageContaining("tag value must not be null");
-        }
-    }
-
-    @Nested
-    @DisplayName("the converted RediSearch query escapes the scope tags")
-    class EscapedRedisQuery {
+    @DisplayName("JSONPath conversion")
+    class JsonPathConversion {
 
         private static final String TENANT_WITH_HYPHEN = "tenant-rag-a";
         private static final String DEPT_WITH_HYPHEN = "dept-cardio";
         private static final String PATIENT_WITH_HYPHEN = "patient-rag-1";
 
         @Test
-        @DisplayName("a hyphenated scope produces escaped TAG values, not the raw identifiers")
-        void hyphenatedScopeConvertsToAnEscapedQuery() {
-            String query = toRedisQuery(MedRetrievalFilters.scope(MedDocumentScope.ofPatient(
+        @DisplayName("a hyphenated scope keeps its identifiers, without backslash escaping")
+        void hyphenatedScopeKeepsItsIdentifiers() {
+            String query = toJsonPath(MedRetrievalFilters.scope(MedDocumentScope.ofPatient(
                     TENANT_WITH_HYPHEN, DEPT_WITH_HYPHEN, PATIENT_WITH_HYPHEN)));
 
-            // Regression: RediSearch rejects `@tenant_id:{tenant-rag-a}` with "Syntax error", and the
-            // unescaped form inside an IN predicate silently drops the patient's own record. Both were
-            // observed against a real Redis Stack; see MedRagRetrievalIntegrationTest.
+            // 连字符在 JSONPath 字符串字面量里没有特殊含义；转义反而会让比较值与索引里的原始标识符
+            // 不一致，静默丢文档。
             assertThat(query)
-                    .contains("tenant\\-rag\\-a")
-                    .contains("dept\\-cardio")
-                    .contains("patient\\-rag\\-1")
-                    .doesNotContain(TENANT_WITH_HYPHEN)
-                    .doesNotContain(DEPT_WITH_HYPHEN)
-                    .doesNotContain(PATIENT_WITH_HYPHEN);
+                    .contains("$.tenant_id")
+                    .contains(TENANT_WITH_HYPHEN)
+                    .contains("$.dept_id")
+                    .contains(DEPT_WITH_HYPHEN)
+                    .contains("$.patient_id")
+                    .contains(PATIENT_WITH_HYPHEN)
+                    .doesNotContain("\\-");
         }
 
         @Test
-        @DisplayName("the IN predicate of a hyphenated patient scope escapes every operand")
-        void hyphenatedInPredicateIsEscaped() {
-            String query = toRedisQuery(MedRetrievalFilters.scope(
+        @DisplayName("the IN predicate expands every allowed patient tag into an equality")
+        void inPredicateExpandsEveryOperand() {
+            String query = toJsonPath(MedRetrievalFilters.scope(
                     MedDocumentScope.ofPatient(TENANT_WITH_HYPHEN, DEPT_WITH_HYPHEN, PATIENT_WITH_HYPHEN)));
 
             assertThat(query)
-                    .contains("patient\\-rag\\-1")
-                    .contains(MedDocumentScope.SHARED_PATIENT_TAG);
+                    .contains(PATIENT_WITH_HYPHEN)
+                    .contains(MedDocumentScope.SHARED_PATIENT_TAG)
+                    .contains("||");
         }
 
         @Test
-        @DisplayName("an ordinary identifier still produces the plain query")
+        @DisplayName("an ordinary identifier still produces the plain predicate")
         void plainScopeQueryIsUnchanged() {
-            String query = toRedisQuery(
+            String query = toJsonPath(
                     MedRetrievalFilters.scope(MedDocumentScope.ofPatient(TENANT, DEPT, PATIENT)));
 
             assertThat(query).contains(TENANT).contains(DEPT).contains(PATIENT);

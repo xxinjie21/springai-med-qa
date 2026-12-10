@@ -47,8 +47,6 @@ class MedDocumentServiceTest {
 
     private VectorStore vectorStore;
 
-    private MedVectorStoreProperties storeProperties;
-
     private MedDocumentIngestionProperties ingestionProperties;
 
     private MedDocumentService service;
@@ -56,13 +54,12 @@ class MedDocumentServiceTest {
     @BeforeEach
     void setUp() {
         vectorStore = mock(VectorStore.class);
-        storeProperties = new MedVectorStoreProperties();
         ingestionProperties = new MedDocumentIngestionProperties();
         service = newService();
     }
 
     private MedDocumentService newService() {
-        return new MedDocumentService(vectorStore, storeProperties, ingestionProperties,
+        return new MedDocumentService(vectorStore, ingestionProperties,
                 Clock.fixed(Instant.ofEpochMilli(FIXED_MILLIS), ZoneOffset.UTC));
     }
 
@@ -83,20 +80,18 @@ class MedDocumentServiceTest {
             Clock clock = Clock.systemUTC();
 
             assertThatIllegalArgumentException().isThrownBy(() ->
-                    new MedDocumentService(null, storeProperties, ingestionProperties, clock));
+                    new MedDocumentService(null, ingestionProperties, clock));
             assertThatIllegalArgumentException().isThrownBy(() ->
-                    new MedDocumentService(vectorStore, null, ingestionProperties, clock));
+                    new MedDocumentService(vectorStore, null, clock));
             assertThatIllegalArgumentException().isThrownBy(() ->
-                    new MedDocumentService(vectorStore, storeProperties, null, clock));
-            assertThatIllegalArgumentException().isThrownBy(() ->
-                    new MedDocumentService(vectorStore, storeProperties, ingestionProperties, null));
+                    new MedDocumentService(vectorStore, ingestionProperties, null));
         }
 
         @Test
         @DisplayName("the spring constructor defaults to the system clock")
         void springConstructorUsesSystemClock() {
             MedDocumentService springWired =
-                    new MedDocumentService(vectorStore, storeProperties, ingestionProperties);
+                    new MedDocumentService(vectorStore, ingestionProperties);
 
             Document document = springWired.toDocument(MedDocumentRequest.of("triage", DEPT_SCOPE));
 
@@ -177,19 +172,19 @@ class MedDocumentServiceTest {
         }
 
         @Test
-        @DisplayName("rejects metadata colliding with the content or embedding json field")
+        @DisplayName("rejects metadata colliding with a column reserved by the store")
         void rejectsReservedIndexFields() {
             MedDocumentRequest clashingContent = MedDocumentRequest.of("text", DEPT_SCOPE,
-                    Map.of(storeProperties.getContentFieldName(), "shadow"));
+                    Map.of("content", "shadow"));
             MedDocumentRequest clashingEmbedding = MedDocumentRequest.of("text", DEPT_SCOPE,
-                    Map.of(storeProperties.getEmbeddingFieldName(), "shadow"));
+                    Map.of("embedding", "shadow"));
 
             assertThatThrownBy(() -> service.toDocument(clashingContent))
                     .isInstanceOf(BizException.class)
-                    .hasMessageContaining(storeProperties.getContentFieldName());
+                    .hasMessageContaining("content");
             assertThatThrownBy(() -> service.toDocument(clashingEmbedding))
                     .isInstanceOf(BizException.class)
-                    .hasMessageContaining(storeProperties.getEmbeddingFieldName());
+                    .hasMessageContaining("embedding");
         }
 
         @Test
@@ -323,7 +318,7 @@ class MedDocumentServiceTest {
 
             assertThatThrownBy(() -> service.ingest(MedDocumentRequest.of("a", DEPT_SCOPE)))
                     .isInstanceOf(BizException.class)
-                    .hasMessageContaining("med-doc-index")
+                    .hasMessageContaining("medical vector store")
                     .hasRootCauseMessage("redis down")
                     .extracting(ex -> ((BizException) ex).getErrorCode())
                     .isEqualTo(ErrorCode.STORAGE_ERROR);

@@ -1,13 +1,15 @@
 package com.med.qa.config;
 
-import com.med.qa.rag.MedRagIndexProperties;
-import com.med.qa.rag.MedVectorStoreProperties;
+import com.med.qa.rag.MedDocumentScope;
+import com.med.qa.rag.MedRetrievalFilters;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.document.MetadataMode;
+import org.springframework.ai.vectorstore.filter.Filter;
+import org.springframework.ai.vectorstore.pgvector.PgVectorFilterExpressionConverter;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.MutablePropertySources;
@@ -53,8 +55,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  *   <li>the configured value equals {@link EmbeddingModelConfig#SAFE_METADATA_MODE}, the fallback
  *       used when the property is absent (Spring AI's own default is {@code EMBED}, so a deployment
  *       that clears the property must not silently inherit it);</li>
- *   <li>the tags are still indexed as RediSearch {@code TAG} fields and the D37 probe still looks
- *       for exactly those fields, so turning {@code EMBED} off does not cost scoped retrieval;</li>
+ *   <li>标签仍驱动元数据过滤，因此关掉 {@code EMBED} 不会损失按 scope 检索的能力；</li>
  *   <li>the difference the setting makes is <em>demonstrated</em> against the real Spring AI
  *       formatter rather than described in a comment, and the guard is shown to reject {@code EMBED}
  *       and a missing value.</li>
@@ -64,9 +65,6 @@ class EmbeddingMetadataContractTest {
 
     /** The official property whose value caused P1-1. */
     private static final String METADATA_MODE_PROPERTY = "spring.ai.openai.embedding.metadata-mode";
-
-    /** The isolation tags the unified storage specification is built on. */
-    private static final List<String> ISOLATION_TAGS = List.of("tenant_id", "dept_id", "patient_id");
 
     /** {@code src/main/resources}, home of the configuration files under test. */
     private static Path resources;
@@ -120,37 +118,18 @@ class EmbeddingMetadataContractTest {
     }
 
     @Test
-    @DisplayName("the isolation tags stay indexed as TAG fields, so NONE costs no filtering")
-    void isolationTagsRemainIndexedAsTagFields() {
-        StandardEnvironment environment = environment(baseFile(), profileFiles);
+    @DisplayName("the isolation tags still drive the filter expression, so NONE costs no filtering")
+    void isolationTagsStillDriveTheFilter() {
+        // 与「关掉 EMBED」对应的另一半：标签不再进向量，那么唯一能让问诊留在自己 scope 内的就是
+        // 元数据谓词。若它不再点名三个标签，关掉 EMBED 就等于悄悄放宽了检索范围。
+        Filter.Expression expression = MedRetrievalFilters.scope(
+                MedDocumentScope.ofPatient("hosp-a", "dept-cardio", "patient-1"), true);
 
-        MedVectorStoreProperties vectorStore =
-                bind(environment, MedVectorStoreProperties.PREFIX, MedVectorStoreProperties.class);
-        List<String> tagFields = vectorStore.getMetadataFields().stream()
-                .filter(spec -> spec.getType() == MedVectorStoreProperties.MetadataFieldType.TAG)
-                .map(MedVectorStoreProperties.MetadataFieldSpec::getName)
-                .toList();
-        assertThat(tagFields).containsExactlyElementsOf(ISOLATION_TAGS);
+        String jsonPath = new PgVectorFilterExpressionConverter().convertExpression(expression);
 
-        // A bound value could come from the Java defaults, which would make the assertion above pass
-        // vacuously if the YAML block were deleted; the raw sources prove the file declares it.
-        for (int i = 0; i < ISOLATION_TAGS.size(); i++) {
-            assertThat(environment.getProperty(
-                    MedVectorStoreProperties.PREFIX + ".metadata-fields[" + i + "].name"))
-                    .as("metadata-fields[%d].name must be declared in the YAML, not inherited "
-                            + "from the Java default", i)
-                    .isEqualTo(ISOLATION_TAGS.get(i));
-            assertThat(environment.getProperty(
-                    MedVectorStoreProperties.PREFIX + ".metadata-fields[" + i + "].type"))
-                    .as("metadata-fields[%d].type", i)
-                    .isEqualTo("TAG");
-        }
-
-        // The D37 probe compares the live index against this list, so it has to name the same fields
-        // the index is built with - otherwise a rebuilt index is reported as drifted.
-        MedRagIndexProperties index =
-                bind(environment, MedRagIndexProperties.PREFIX, MedRagIndexProperties.class);
-        assertThat(index.getExpectedTagFields()).containsExactlyElementsOf(ISOLATION_TAGS);
+        assertThat(jsonPath)
+                .contains("$.tenant_id", "$.dept_id", "$.patient_id")
+                .contains("hosp-a", "dept-cardio", "patient-1", MedDocumentScope.SHARED_PATIENT_TAG);
     }
 
     // ------------------------------------------------------------------ the demonstration
@@ -277,13 +256,6 @@ class EmbeddingMetadataContractTest {
         } catch (IOException ex) {
             throw new IllegalStateException("unable to load " + file, ex);
         }
-    }
-
-    /** Binds a configuration prefix, failing loudly instead of silently skipping the assertion. */
-    private static <T> T bind(StandardEnvironment environment, String prefix, Class<T> type) {
-        return Binder.get(environment).bind(prefix, type)
-                .orElseThrow(() -> new IllegalStateException(
-                        "no configuration bound from " + prefix + " - the guard would be vacuous"));
     }
 
     /** The isolation metadata a medical document carries into the index. */

@@ -1,7 +1,6 @@
 package com.med.qa.config;
 
-import com.med.qa.rag.MedVectorStoreProperties;
-import com.med.qa.rag.MedVectorStoreProperties.MetadataFieldSpec;
+import com.med.qa.rag.MedPgVectorProperties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,19 +17,13 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Context-level guard tests for the vector store wiring.
+ * 向量存储接线的上下文级守护测试。
  *
- * <p>Adding the Redis vector store starter puts Jedis on the classpath and contributes an
- * auto-configuration that would eagerly create the search index. These tests pin the two
- * invariants that keeps the suite runnable without middleware: the store bean stays lazy, and
- * Spring Data Redis keeps using Lettuce for the conversation memory cache.</p>
+ * <p>引入 pgvector starter 会带来一个自动配置：它会在 ShardingSphere 的 MySQL JdbcTemplate 上急着
+ * 建向量表。这些测试钉住让整套测试在没有中间件时仍可运行的不变量：向量存储 Bean 保持懒加载、
+ * starter 的自动配置被排除，同时 Redis 缓存继续使用 Lettuce。</p>
  *
- * <p>The alert chain is switched off here on purpose. {@code MedVectorIndexAlertMonitor} is a
- * scheduled bean that polls the vector-index health indicator, and that probe resolves the lazy Jedis
- * client — one minute into the context's life, whenever that happens to be. Without the switch these
- * assertions would be measuring elapsed wall-clock time instead of the laziness of the wiring, and
- * they would fail as soon as this shared context outlived the monitor's initial delay. Sharing the
- * same property set with the other offline context guards also lets them reuse one cached context.</p>
+ * <p>这里刻意关掉告警链，与其他离线上下文守护测试保持一致，从而共享同一个缓存上下文。</p>
  */
 @SpringBootTest
 @TestPropertySource(properties = {"spring.flyway.enabled=false", "med.alert.enabled=false"})
@@ -48,56 +41,35 @@ class VectorStoreContextTest {
     }
 
     @Test
-    @DisplayName("the dedicated jedis client is declared but not instantiated either")
-    void jedisClientBeanIsLazy() {
-        assertThat(context.getBeanFactory()
-                .getBeanDefinition(VectorStoreConfig.VECTOR_STORE_JEDIS).isLazyInit()).isTrue();
-        assertThat(context.getBeanFactory().containsSingleton(VectorStoreConfig.VECTOR_STORE_JEDIS)).isFalse();
-    }
-
-    @Test
-    @DisplayName("the starter's auto-configuration is excluded, so no eager index creation happens")
-    void redisVectorStoreAutoConfigurationExcluded() {
+    @DisplayName("the starter's auto-configuration is excluded, so no eager table creation happens")
+    void pgVectorStoreAutoConfigurationExcluded() {
         List<String> excluded = Binder.get(context.getEnvironment())
                 .bind("spring.autoconfigure.exclude", Bindable.listOf(String.class))
                 .orElseGet(List::of);
 
         assertThat(excluded)
-                .as("application.yml must exclude the eager Redis vector store auto-configuration")
-                .contains("org.springframework.ai.vectorstore.redis.autoconfigure.RedisVectorStoreAutoConfiguration");
+                .as("application.yml must exclude the eager pgvector auto-configuration")
+                .contains("org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreAutoConfiguration");
         assertThat(context.containsBean("vectorStore"))
                 .as("the auto-configured 'vectorStore' bean must not be present")
                 .isFalse();
     }
 
     @Test
-    @DisplayName("the message cache keeps its Lettuce connection factory despite Jedis on the classpath")
+    @DisplayName("the message cache keeps its Lettuce connection factory")
     void redisConnectionFactoryStaysLettuce() {
         assertThat(context.getBean(RedisConnectionFactory.class)).isInstanceOf(LettuceConnectionFactory.class);
     }
 
     @Test
-    @DisplayName("the index topology is bound from application.yml")
-    void indexTopologyIsBound() {
-        MedVectorStoreProperties properties = context.getBean(MedVectorStoreProperties.class);
+    @DisplayName("the pgvector topology is bound from application.yml")
+    void pgVectorTopologyIsBound() {
+        MedPgVectorProperties properties = context.getBean(MedPgVectorProperties.class);
 
-        assertThat(properties.getIndexName()).isEqualTo("med-doc-index");
-        assertThat(properties.getPrefix()).isEqualTo("med:doc:");
-        assertThat(properties.getVectorAlgorithm())
-                .isEqualTo(MedVectorStoreProperties.VectorAlgorithm.HNSW);
-        assertThat(properties.getDistanceMetric())
-                .isEqualTo(MedVectorStoreProperties.DistanceMetric.COSINE);
-        assertThat(properties.getMetadataFields())
-                .extracting(MetadataFieldSpec::getName)
-                .containsExactly("tenant_id", "dept_id", "patient_id");
-    }
-
-    @Test
-    @DisplayName("the configured key prefix never overlaps the conversation cache namespace")
-    void prefixDoesNotOverlapChatNamespace() {
-        MedVectorStoreProperties properties = context.getBean(MedVectorStoreProperties.class);
-
-        assertThat(properties.getPrefix())
-                .doesNotStartWith(MedVectorStoreProperties.RESERVED_CHAT_PREFIX);
+        assertThat(properties.getTableName()).isEqualTo("med_document_vector");
+        assertThat(properties.getSchemaName()).isEqualTo("public");
+        assertThat(properties.getDimension()).isEqualTo(1536);
+        assertThat(properties.getTopK()).isEqualTo(4);
+        assertThat(properties.isInitializeSchema()).isTrue();
     }
 }

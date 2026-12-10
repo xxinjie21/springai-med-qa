@@ -101,7 +101,7 @@ class ReadmeDocumentationTest {
     @DisplayName("the architecture diagram shows the real runtime chain, not a generic boxes-and-arrows sketch")
     void architectureDiagramDescribesRuntimeChain() {
         assertThat(readme).contains("```mermaid");
-        assertThat(readme).contains("RedisVectorStore");
+        assertThat(readme).contains("PgVectorStore");
         assertThat(readme).contains("ShardingSphere");
         assertThat(readme).contains("med:chat:{tenant}:{dept}:{session}");
         assertThat(readme).contains("med_message_{0..15}");
@@ -173,16 +173,19 @@ class ReadmeDocumentationTest {
                 "MED_LOCK_WAIT_TIME",
                 "MED_LOCK_LEASE_TIME",
                 "MED_LOCK_WATCHDOG_TIMEOUT",
-                "MED_RAG_INDEX_NAME",
-                "MED_RAG_KEY_PREFIX",
                 "MED_RAG_TOP_K",
                 "MED_RAG_MAX_TOP_K",
                 "MED_RAG_SIMILARITY_THRESHOLD",
                 "MED_RAG_INGEST_BATCH_SIZE",
                 "MED_RAG_INGEST_MAX_DOCUMENTS",
-                "MED_RAG_INDEX_ENABLED",
-                "MED_RAG_INDEX_CHECK_INTERVAL",
-                "MED_RAG_INDEX_INITIAL_DELAY");
+                "MED_PGVECTOR_URL",
+                "MED_PGVECTOR_USERNAME",
+                "MED_PGVECTOR_PASSWORD",
+                "MED_PGVECTOR_TABLE",
+                "MED_PGVECTOR_SCHEMA",
+                "MED_PGVECTOR_POOL_SIZE",
+                "MED_PGVECTOR_CONNECTION_TIMEOUT_MS",
+                "MED_PGVECTOR_INITIALIZE_SCHEMA");
 
         String configuration = applicationYml + compose + sharding;
         variables.forEach(variable -> {
@@ -240,47 +243,23 @@ class ReadmeDocumentationTest {
     }
 
     @Test
-    @DisplayName("the RAG chapter documents the RediSearch tag escaping and the defect it prevents")
+    @DisplayName("the RAG chapter documents the raw JSONPath values and the characters a scope cannot carry")
     void ragChapterDocumentsTagEscaping() {
-        assertThat(readme).contains("escapeTagValue");
+        assertThat(readme).contains("JSONPath");
         assertThat(readme).contains("MedRetrievalFilters");
-        assertThat(readme).contains("RedisFilterExpressionConverter");
-        assertThat(readme).contains("Syntax error");
+        assertThat(readme).contains("MedDocumentScope.requireTag");
         assertThat(readme).contains("MedRagRetrievalIntegrationTest");
         assertThat(readme).contains("DeterministicEmbeddingModel");
     }
 
     @Test
-    @DisplayName("the README documents the D37 vector-index probe and its two silent failure modes")
-    void ragChapterDocumentsTheVectorIndexProbe() {
-        assertThat(readme).contains("MedVectorIndexProbe");
-        assertThat(readme).contains("MedVectorIndexHealthIndicator");
-        assertThat(readme).contains("MedVectorIndexAlertMonitor");
-        assertThat(readme).contains("MedVectorIndexProbeIntegrationTest");
-        // Both failure modes must be named: a reader has to be able to recognise the symptom.
-        assertThat(readme).contains("index-missing");
-        assertThat(readme).contains("schema-drift");
-        assertThat(readme).contains("expected-tag-fields");
-        // The switch that keeps a non-Redis-Stack deployment healthy must be documented.
-        assertThat(readme).contains("MED_RAG_INDEX_ENABLED");
-        assertThat(readme).contains("FT.INFO");
-    }
-
-    @Test
-    @DisplayName("the README documents the D38 controlled rebuild and why the safe mode is the default")
-    void ragChapterDocumentsTheControlledRebuild() {
-        assertThat(readme).contains("MedVectorIndexRebuilder");
-        assertThat(readme).contains("MedIndexRebuildReport");
-        assertThat(readme).contains("MedIndexRebuildIntegrationTest");
-        assertThat(readme).contains("FT.DROPINDEX");
-        // Both modes must be named: a reader has to be able to pick the non-destructive one.
-        assertThat(readme).contains("INDEX_ONLY");
-        assertThat(readme).contains("DROP_AND_REINGEST");
-        // The two switches that gate the destructive path must be documented together with the fact
-        // that the capability is off by default.
-        assertThat(readme).contains("MED_RAG_INDEX_REBUILD_ENABLED");
-        assertThat(readme).contains("MED_RAG_INDEX_REBUILD_ALLOW_DELETE");
-        assertThat(readme).contains("med:lock:rag:index:rebuild:");
+    @DisplayName("the README documents the pgvector wiring and the no-DataSource rule")
+    void ragChapterDocumentsThePgVectorWiring() {
+        assertThat(readme).contains("PgVectorStore");
+        assertThat(readme).contains("med.rag.pgvector");
+        assertThat(readme).contains("MedPgVectorJdbc");
+        assertThat(readme).contains("不是 DataSource Bean");
+        assertThat(readme).contains("PostgreSQL + pgvector");
     }
 
     @Test
@@ -355,20 +334,13 @@ class ReadmeDocumentationTest {
     }
 
     @Test
-    @DisplayName("the README documents the D43 alert delivery order and the probe-failure signal")
+    @DisplayName("the README documents the alert delivery order")
     void apiChapterDocumentsTheAlertDeliveryContract() {
-        // The two defects this guards: an alert was marked delivered before the delivery happened, and
-        // a probe failure was indistinguishable from a repairable index because Actuator swallows the
-        // exception. The README must name the contract and the test that crosses the boundary.
-        assertThat(readme).contains("AlertDeliveryContractTest");
+        // The defect this guards: an alert was marked delivered before the delivery happened. The
+        // README must name the read-only check and the notifier that implements it.
         assertThat(readme).contains("putIfAbsent");
         assertThat(readme).contains("containsKey");
-        assertThat(readme).contains("isProbeFailure");
-        assertThat(readme).contains("rag-index-probe-failed");
-        assertThat(readme).contains("MedQaRagIndexProbeFailed");
-        // The reason the severity split cannot be simplified back into a try/catch around health().
-        assertThat(readme).contains("AbstractHealthIndicator#health()");
-        assertThat(readme).contains("final");
+        assertThat(readme).contains("MedAlertNotifierTest");
     }
 
     @Test
@@ -402,8 +374,8 @@ class ReadmeDocumentationTest {
         assertThat(readme).contains("SAFE_METADATA_MODE");
         assertThat(readme).contains("DefaultContentFormatter");
         assertThat(readme).contains("excludedEmbedMetadataKeys");
-        // Turning EMBED off must never be described as costing the tag filter.
-        assertThat(readme).contains("med.rag.vector-store.metadata-fields");
+        // Turning EMBED off must never be described as costing the metadata filter.
+        assertThat(readme).contains("$.tenant_id");
     }
 
     @Test
