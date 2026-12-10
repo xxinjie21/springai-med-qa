@@ -137,6 +137,28 @@ public record MedRetrievalBaselineReport(
     }
 
     /**
+     * Returns the mean NDCG at {@code k} over the cases that expected something.
+     *
+     * <p>The companion of {@link #meanReciprocalRank()}: MRR only looks at the first hit, NDCG
+     * weighs every expected document by its rank. Negative cases are excluded for the same reason
+     * they are excluded from MRR, and a case with expectations always scores within
+     * {@code [0, 1]}.</p>
+     *
+     * @param k rank cut-off, must be positive
+     * @return the arithmetic mean of {@link MedRetrievalBaselineCaseResult#ndcgAtK(int)} over the
+     *         cases with expectations, within {@code [0, 1]}; {@code 0.0} when the set holds only
+     *         negative cases
+     * @throws IllegalArgumentException if {@code k} is not positive
+     */
+    public double meanNdcgAtK(int k) {
+        return caseResults.stream()
+                .filter(MedRetrievalBaselineCaseResult::hasExpectations)
+                .mapToDouble(result -> result.ndcgAtK(k))
+                .average()
+                .orElse(0.0d);
+    }
+
+    /**
      * Renders the failing cases and their reasons as a multi-line text.
      *
      * <p>Built for assertion messages: when a CI job fails, this is the whole diagnosis — which cases

@@ -162,6 +162,57 @@ class MedRetrievalBaselineCaseResultTest {
     }
 
     @Test
+    @DisplayName("NDCG is 1 for a perfect ranking, drops when the hit is buried, and respects the cut-off")
+    void ndcgRewardsRankingAndRespectsCutOff() {
+        MedRetrievalBaselineCase baselineCase = caseWith(List.of("doc-guide", "doc-record"), null,
+                List.of(), 0.5d);
+
+        MedRetrievalBaselineCaseResult perfect =
+                MedRetrievalBaselineCaseResult.of(baselineCase, List.of("doc-guide", "doc-record"));
+        assertThat(perfect.ndcgAtK(10)).isEqualTo(1.0d);
+
+        MedRetrievalBaselineCaseResult buried = MedRetrievalBaselineCaseResult.of(baselineCase,
+                List.of("doc-x", "doc-y", "doc-guide", "doc-record"));
+        assertThat(buried.ndcgAtK(10)).isBetween(0.0d, 1.0d).isLessThan(1.0d);
+        assertThat(buried.ndcgAtK(2)).isZero();
+    }
+
+    @Test
+    @DisplayName("a duplicated relevant identifier earns its NDCG gain only once")
+    void ndcgCountsADocumentOnce() {
+        MedRetrievalBaselineCase baselineCase = caseWith(List.of("doc-guide"), null, List.of(), 0.5d);
+
+        MedRetrievalBaselineCaseResult result = MedRetrievalBaselineCaseResult.of(baselineCase,
+                List.of("doc-guide", "doc-guide"));
+
+        assertThat(result.ndcgAtK(10)).isEqualTo(1.0d);
+    }
+
+    @Test
+    @DisplayName("a negative case scores NDCG 1, consistent with its vacuous recall")
+    void ndcgOfNegativeCaseIsOne() {
+        MedRetrievalBaselineCase baselineCase = caseWith(List.of(), null, List.of("doc-leak"), 0.0d);
+
+        MedRetrievalBaselineCaseResult result = MedRetrievalBaselineCaseResult.of(baselineCase, List.of());
+
+        assertThat(result.ndcgAtK(5)).isEqualTo(1.0d);
+    }
+
+    @Test
+    @DisplayName("boundary: NDCG refuses a non-positive cut-off")
+    void ndcgRefusesNonPositiveK() {
+        MedRetrievalBaselineCaseResult result = MedRetrievalBaselineCaseResult.of(
+                caseWith(List.of("doc-guide"), null, List.of(), 0.5d), List.of("doc-guide"));
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> result.ndcgAtK(0))
+                .withMessageContaining("k must be positive");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> result.ndcgAtK(-1))
+                .withMessageContaining("k must be positive");
+    }
+
+    @Test
     @DisplayName("a negative case passes when nothing comes back and fails on the first leak")
     void negativeCaseAssertsAbsenceOnly() {
         MedRetrievalBaselineCase baselineCase = caseWith(List.of(), null, List.of("doc-leak"), 0.0d);

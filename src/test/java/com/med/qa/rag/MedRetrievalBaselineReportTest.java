@@ -72,12 +72,30 @@ class MedRetrievalBaselineReportTest {
     }
 
     @Test
+    @DisplayName("mean NDCG@k averages only the cases with expectations, like mean reciprocal rank")
+    void meanNdcgUsesTheSameDenominatorAsMrr() {
+        MedRetrievalBaselineReport report = new MedRetrievalBaselineReport("baseline", "1",
+                List.of(result("perfect", List.of("doc-a"), "doc-a", List.of(), 1.0d, List.of("doc-a")),
+                        result("buried", List.of("doc-b"), null, List.of(), 0.5d,
+                                List.of("doc-x", "doc-b")),
+                        result("negative", List.of(), null, List.of("doc-leak"), 0.0d, List.of())));
+
+        double buriedNdcg = 1.0d / (Math.log(3) / Math.log(2));
+        assertThat(report.meanNdcgAtK(10)).isCloseTo((1.0d + buriedNdcg) / 2.0d,
+                org.assertj.core.data.Offset.offset(1e-9));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> report.meanNdcgAtK(0))
+                .withMessageContaining("k must be positive");
+    }
+
+    @Test
     @DisplayName("a baseline made only of negative cases has no ranking metric to report")
     void meanReciprocalRankIsZeroWithoutRankedCases() {
         MedRetrievalBaselineReport report = new MedRetrievalBaselineReport("baseline", "1",
                 List.of(result("negative", List.of(), null, List.of("doc-leak"), 0.0d, List.of())));
 
         assertThat(report.meanReciprocalRank()).isZero();
+        assertThat(report.meanNdcgAtK(10)).isZero();
         assertThat(report.meanRecall()).isEqualTo(1.0d);
         assertThat(report.passed()).isTrue();
     }

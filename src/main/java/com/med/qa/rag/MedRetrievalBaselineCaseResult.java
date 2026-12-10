@@ -22,6 +22,8 @@ import java.util.Set;
  *       came back;</li>
  *   <li>{@link #reciprocalRank()} — {@code 1 / firstHitRank}, the per-case term of a mean reciprocal
  *       rank;</li>
+ *   <li>{@link #ndcgAtK(int)} — rank-sensitive gain, the number a reranker or hybrid-retrieval
+ *       change must move to be called an improvement;</li>
  *   <li>{@link #forbiddenHitDocumentIds()} — documents that must never have been returned.</li>
  * </ul>
  *
@@ -158,6 +160,59 @@ public record MedRetrievalBaselineCaseResult(
      */
     public int expectedCount() {
         return hitDocumentIds.size() + missingDocumentIds.size();
+    }
+
+    /**
+     * Computes the normalised discounted cumulative gain at {@code k} of the returned ranking.
+     *
+     * <p>NDCG is the metric that separates "the expected document came back" from "it came back
+     * near the top". Recall cannot tell a reranker that moved the right document from rank 8 to
+     * rank 1 apart from one that did nothing, so a retrieval change is only provably an
+     * improvement when this number rises. Relevance is binary: an expected document is relevant,
+     * everything else is not, and a duplicated identifier earns its gain at most once.</p>
+     *
+     * <p>A negative case has nothing to find and scores {@code 1.0}, consistent with
+     * {@link #recall()}; aggregates should leave it out via {@link #hasExpectations()}.</p>
+     *
+     * @param k rank cut-off, must be positive
+     * @return the NDCG at {@code k}, within {@code [0, 1]}
+     * @throws IllegalArgumentException if {@code k} is not positive
+     */
+    public double ndcgAtK(int k) {
+        if (k < 1) {
+            throw new IllegalArgumentException("k must be positive but is " + k);
+        }
+        Set<String> expected = new LinkedHashSet<>(hitDocumentIds);
+        expected.addAll(missingDocumentIds);
+
+        double idealDcg = 0.0d;
+        for (int rank = 1; rank <= Math.min(k, expected.size()); rank++) {
+            idealDcg += discount(rank);
+        }
+        if (idealDcg == 0.0d) {
+            return 1.0d;
+        }
+
+        double dcg = 0.0d;
+        Set<String> alreadyCounted = new LinkedHashSet<>();
+        int limit = Math.min(k, retrievedDocumentIds.size());
+        for (int index = 0; index < limit; index++) {
+            String identifier = retrievedDocumentIds.get(index);
+            if (expected.contains(identifier) && alreadyCounted.add(identifier)) {
+                dcg += discount(index + 1);
+            }
+        }
+        return Math.min(1.0d, dcg / idealDcg);
+    }
+
+    /**
+     * Returns the rank discount {@code 1 / log2(rank + 1)}.
+     *
+     * @param rank one-based rank, always positive
+     * @return the discount applied to that rank
+     */
+    private static double discount(int rank) {
+        return 1.0d / (Math.log(rank + 1) / Math.log(2));
     }
 
     /**
