@@ -97,6 +97,13 @@
             <artifactId>spring-boot-starter-jdbc</artifactId>
         </dependency>
 
+        <!-- pgvector 存储的可选 PostgreSQL 驱动 -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
         <!--
             Spring AOP + AspectJ weaving, backing the declarative @MedAudit audit trail (and, from
             D25 on, the @RateLimit annotation). The official starter brings the proxy infrastructure
