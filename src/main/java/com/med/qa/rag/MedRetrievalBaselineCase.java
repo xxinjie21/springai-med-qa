@@ -17,7 +17,7 @@ import java.util.Set;
  * <p>A baseline case is <strong>data</strong>, not an algorithm. It carries no expected score, no
  * expected ranking formula and no notion of relevance beyond "these identifiers must come back, in
  * this order of importance, and those must not come back at all". The ranking itself is still
- * produced by the official {@code RedisVectorStore} inside Redis; a case only states the outcome a
+ * produced by the official {@code PgVectorStore} inside PostgreSQL; a case only states the outcome a
  * correct retrieval has to reach.</p>
  *
  * <h2>Why a fixed golden set exists</h2>

@@ -71,8 +71,8 @@ import java.util.concurrent.TimeUnit;
  * </ul>
  *
  * <p>Not annotated with {@code @Service} on purpose: {@code config/MedSessionRetentionConfig} declares
- * it behind {@code med.session.retention.enabled}, the same way {@code MedVectorIndexRebuilder} is
- * declared behind the rebuild switch. A bean that is always present could not be switched off.</p>
+ * it behind {@code med.session.retention.enabled}, the same way the session archive and purge jobs
+ * are declared behind their own switches. A bean that is always present could not be switched off.</p>
  */
 public class MedSessionRetentionService {
 

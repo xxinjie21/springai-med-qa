@@ -11,11 +11,9 @@ import java.util.Set;
 /**
  * Isolation scope attached to every medical document indexed into the RAG vector store.
  *
- * <p>A scope is the triple {@code tenant_id / dept_id / patient_id} of the unified storage
- * specification. It is materialized as RediSearch {@code TAG} metadata on the {@code Document}, so
- * retrieval can be narrowed with the official {@code FilterExpressionBuilder} <em>without ever
- * parsing the document text</em>: no entity extraction, no tokenization, no content inspection —
- * only the tags the caller declared at ingestion time.</p>
+ * <p>一个 scope 就是统一存储规范的 {@code tenant_id / dept_id / patient_id} 三元组。它以文档元数据的
+ * 形式挂在 {@code Document} 上，因此检索可以用官方 {@code FilterExpressionBuilder} 收窄，
+ * 而 <em>完全不用解析文档文本</em>：不做实体抽取、不分词、不检查内容——只用调用方在入库时声明的标签。</p>
  *
  * <h2>Department-wide versus patient-specific documents</h2>
  * <p>Clinical guidelines, drug leaflets and departmental protocols belong to a department but to no
@@ -150,7 +148,7 @@ public final class MedDocumentScope {
     }
 
     /**
-     * Renders the scope as the metadata tags indexed by RediSearch.
+     * 把 scope 渲染成向量存储保存的元数据标签。
      *
      * @return a fresh mutable map holding {@value #METADATA_TENANT_ID},
      *         {@value #METADATA_DEPT_ID} and {@value #METADATA_PATIENT_ID}, never {@code null}
@@ -164,33 +162,37 @@ public final class MedDocumentScope {
     }
 
     /**
-     * Validates a single tag value.
+     * 校验单个标签值。
      *
-     * <p>RediSearch splits {@code TAG} values on commas, so an identifier containing one would be
-     * silently indexed as two tags and could be matched by a filter it does not belong to.
-     * Whitespace is rejected for the same reason: it makes tag escaping ambiguous.</p>
+     * <p>标签值是标识符，因此空值、逗号和空白都被拒绝：逗号会让 {@code IN [a, b]} 记法产生歧义，
+     * 而空白从来不属于本项目的标识符。</p>
      *
-     * <p>Every other character RediSearch reserves in a {@code TAG} query is <em>accepted</em> here
-     * and escaped when the filter expression is built — see
-     * {@link MedRetrievalFilters#escapeTagValue(String)}. Hyphens and dots are pervasive in real
-     * identifiers (UUIDs, {@code dept-cardio}), so rejecting them would make the layer unusable.</p>
+     * <p>引号与反斜杠同样被拒绝。pgvector 的过滤转换器把每个值渲染成 JSONPath 字符串字面量，
+     * 官方向量存储再把它拼进 SQL 字符串：{@code '} 会提前结束 SQL 字面量，{@code "} 会提前结束
+     * JSONPath 字面量，{@code \} 会开启转义序列。三者在这条管道里都无法安全表示，所以 scope 在创建时
+     * 就拒绝它们，而不是让查询静默匹配不到（甚至执行另一条 SQL）。</p>
      *
-     * @param value candidate tag value
-     * @param field metadata key, used in the error message
-     * @return the validated value, never {@code null}
-     * @throws IllegalArgumentException if the value is blank, holds a comma or holds whitespace
+     * @param value 候选标签值
+     * @param field 元数据键，用于错误信息
+     * @return 通过校验的原值，永不 {@code null}
+     * @throws IllegalArgumentException 值空白、含逗号、空白、引号或反斜杠
      */
     public static String requireTag(@Nullable String value, String field) {
         if (!StringUtils.hasText(value)) {
             throw new IllegalArgumentException(field + " must not be blank");
         }
         if (value.indexOf(',') >= 0) {
-            throw new IllegalArgumentException(
-                    field + " must not contain a comma, which RediSearch reads as a tag separator");
+            throw new IllegalArgumentException(field + " must not contain a comma");
         }
         for (int i = 0; i < value.length(); i++) {
-            if (Character.isWhitespace(value.charAt(i))) {
+            char character = value.charAt(i);
+            if (Character.isWhitespace(character)) {
                 throw new IllegalArgumentException(field + " must not contain whitespace");
+            }
+            if (character == '\'' || character == '"' || character == '\\') {
+                throw new IllegalArgumentException(field
+                        + " must not contain quotes or backslashes, which the vector store's "
+                        + "filter expression cannot represent safely");
             }
         }
         return value;

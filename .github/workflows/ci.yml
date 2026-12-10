@@ -96,17 +96,18 @@ jobs:
       - name: Grant execute permission for Maven Wrapper
         run: chmod +x ./mvnw
 
-      # Middleware image layer cache. The Testcontainers containers boot mysql:8.0.36 and
-      # redis/redis-stack:7.4.0-v3 (MedIntegrationImages); pulling them on every run costs more than
-      # the suite itself. The archive is exported with `docker save` and restored with `docker load`,
-      # which reuses the layers verbatim. The cache key repeats the image coordinates so bumping a tag
-      # in MedIntegrationImages also has to bump the key, otherwise a stale archive would be restored.
+      # Middleware image layer cache. The Testcontainers containers boot mysql:8.0.36,
+      # redis/redis-stack:7.4.0-v3 and pgvector/pgvector:pg16 (MedIntegrationImages); pulling them on
+      # every run costs more than the suite itself. The archive is exported with `docker save` and
+      # restored with `docker load`, which reuses the layers verbatim. The cache key repeats the image
+      # coordinates so bumping a tag in MedIntegrationImages also has to bump the key, otherwise a
+      # stale archive would be restored.
       - name: Restore middleware image layer cache
         id: middleware-images
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/med-qa-middleware-images.tar
-          key: med-qa-middleware-images-mysql-8.0.36-redis-stack-7.4.0-v3
+          key: med-qa-middleware-images-mysql-8.0.36-redis-stack-7.4.0-v3-pgvector-pg16
 
       - name: Load cached middleware images
         if: steps.middleware-images.outputs.cache-hit == 'true'
@@ -117,8 +118,9 @@ jobs:
         run: |
           docker pull mysql:8.0.36
           docker pull redis/redis-stack:7.4.0-v3
+          docker pull pgvector/pgvector:pg16
           docker save --output "${{ runner.temp }}/med-qa-middleware-images.tar" \
-            mysql:8.0.36 redis/redis-stack:7.4.0-v3
+            mysql:8.0.36 redis/redis-stack:7.4.0-v3 pgvector/pgvector:pg16
 
       # Only the integration classes run here; the offline suite and the coverage gate belong to the
       # verify job, so JaCoCo is skipped to keep this stage fast and focused.

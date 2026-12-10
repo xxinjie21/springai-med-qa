@@ -1,31 +1,34 @@
 # Local development and single-host deployment stack.
 #
-# D13 introduced the Redis Stack node only: it backs BOTH the conversation memory
-# cache (med:chat:{tenant}:{dept}:{session}) and the RediSearch vector index used by
-# the Spring AI RedisVectorStore (med:doc:* keys).
+# Redis Stack backs the conversation memory cache
+# (med:chat:{tenant}:{dept}:{session}), the Redisson locks/rate limiter and is kept
+# for those cache/lock duties only - the vector index moved to PostgreSQL + pgvector.
 #
 # D28 completes the stack: a MySQL 8 node (persistent, health-checked, schema/user
-# provisioned by docker/mysql/init/01-create-db.sql) and the application service, which
-# is built from the D27 multi-stage Dockerfile and waits for BOTH MySQL and Redis to be
-# healthy before it starts. Flyway (V1..V3) then owns the in-database schema (tables),
-# while the init script only provisions the database and the least-privilege account.
+# provisioned by docker/mysql/init/01-create-db.sql), a pgvector node for the RAG
+# vector table, and the application service, which is built from the D27 multi-stage
+# Dockerfile and waits for MySQL, Redis and pgvector to be healthy before it starts.
+# Flyway (V1..V3) then owns the in-database schema (tables), while the init script only
+# provisions the database and the least-privilege account.
 #
 # Usage:
 #   docker compose up -d            # full stack
-#   docker compose up -d redis-stack   # cache/index only, for offline dev
+#   docker compose up -d redis-stack pgvector   # cache + vector store only, for offline dev
 #   docker compose --profile observability up -d   # + prometheus / alertmanager (D33)
 
 name: springai-med-qa
 
 services:
   redis-stack:
-    # Redis Stack bundles RediSearch + RedisJSON, both required by RedisVectorStore.
+    # Redis Stack bundles RediSearch + RedisJSON; the application now uses it only as
+    # cache and lock/rate-limit store, but the image keeps the local setup identical to
+    # the integration tests' Redis.
     image: redis/redis-stack:7.4.0-v3
     container_name: med-qa-redis-stack
     ports:
-      # 6379 -> Redis protocol (cache, Redisson locks, vector index)
+      # 6379 -> Redis 协议（会话缓存、Redisson 锁与限流）
       - "6379:6379"
-      # 8001 -> RedisInsight UI, handy to inspect the FT index during development
+      # 8001 -> RedisInsight UI, handy to inspect the cache during development
       - "8001:8001"
     environment:
       REDIS_ARGS: "--appendonly yes --save 60 1000"
@@ -36,6 +39,29 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  pgvector:
+    # PostgreSQL 16 with the pgvector extension preinstalled. It holds the RAG vector
+    # table only; the business data stays in MySQL. The credentials and database name
+    # match the MedPgVectorProperties defaults so a local run needs no extra env vars.
+    image: pgvector/pgvector:pg16
+    container_name: med-qa-pgvector
+    environment:
+      POSTGRES_DB: med_vector
+      POSTGRES_USER: med
+      POSTGRES_PASSWORD: med
+    ports:
+      # 5433 -> PostgreSQL, deliberately not 5432 so a local PostgreSQL install can coexist
+      - "5433:5432"
+    volumes:
+      - pgvector-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U med -d med_vector"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
       start_period: 20s
     restart: unless-stopped
 
@@ -73,7 +99,7 @@ services:
   app:
     # Built from the D27 multi-stage Dockerfile (JDK builder -> layered JRE runtime).
     # The container runs as the unprivileged `medqa` user and waits for both backing
-    # stores to report healthy before it boots, so Flyway / Redis index creation never
+    # stores to report healthy before it boots, so Flyway / pgvector table creation never
     # races a not-yet-ready dependency.
     build:
       context: .
@@ -85,6 +111,8 @@ services:
         condition: service_healthy
       redis-stack:
         condition: service_healthy
+      pgvector:
+        condition: service_healthy
     environment:
       # Active profile selects the prod-tuned wiring (lazy model beans, offline-safe).
       SPRING_PROFILES_ACTIVE: prod
@@ -94,9 +122,13 @@ services:
       MED_MYSQL_DATABASE: med_qa
       MED_MYSQL_USERNAME: med_qa
       MED_MYSQL_PASSWORD: med_qa
-      # Redis connection (cache + Redisson + vector store).
+      # Redis connection (cache + Redisson locks/rate limiter).
       REDIS_HOST: redis-stack
       REDIS_PORT: "6379"
+      # pgvector connection (RAG vector store; its pool is not a DataSource bean).
+      MED_PGVECTOR_URL: jdbc:postgresql://pgvector:5432/med_vector
+      MED_PGVECTOR_USERNAME: med
+      MED_PGVECTOR_PASSWORD: med
       # Local compose ships with auth off so the stack is runnable out of the box;
       # production overlays mount real API keys and set MED_SECURITY_ENABLED=true.
       MED_SECURITY_ENABLED: "false"
@@ -106,7 +138,7 @@ services:
       - "8080:8080"
     healthcheck:
       # Spring Boot actuator/health is exposed via management.endpoint.health; a 200
-      # from curl proves the context finished booting (Flyway, Redis index, etc.).
+      # from curl proves the context finished booting (Flyway, pgvector table, etc.).
       test: ["CMD-SHELL", "curl -f -s http://127.0.0.1:8080/actuator/health || exit 1"]
       interval: 15s
       timeout: 5s
@@ -174,6 +206,7 @@ services:
 
 volumes:
   redis-stack-data:
+  pgvector-data:
   mysql-data:
   prometheus-data:
   alertmanager-data:

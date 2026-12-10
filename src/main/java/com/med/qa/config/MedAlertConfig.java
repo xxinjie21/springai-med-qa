@@ -1,15 +1,12 @@
 package com.med.qa.config;
 
 import com.med.qa.actuator.MedStorageHealthIndicator;
-import com.med.qa.actuator.MedVectorIndexHealthIndicator;
 import com.med.qa.alert.LoggingMedAlertSink;
 import com.med.qa.alert.MedAlertNotifier;
 import com.med.qa.alert.MedAlertProperties;
 import com.med.qa.alert.MedAlertSink;
 import com.med.qa.alert.MedStorageAlertMonitor;
-import com.med.qa.alert.MedVectorIndexAlertMonitor;
 import com.med.qa.alert.MetricsMedAlertSink;
-import com.med.qa.rag.MedRagIndexProperties;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.ObjectProvider;
@@ -23,19 +20,15 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import java.util.List;
 
 /**
- * Wires the alert chain: log sink + metrics sink -> notifier -> monitors.
+ * 装配告警链路：日志 sink + 指标 sink -> 通知器 -> 存储监控器。
  *
- * <p>Two monitors feed the chain: the storage monitor (MySQL / Redis reachability) and the RAG
- * vector-index monitor (index existence and TAG schema). The second is additionally gated by
- * {@code med.rag.index.enabled}.</p>
+ * <p>存储监控器轮询 MySQL / Redis 的连通性，并把结果交给通知器。RAG 向量索引监控器已随它读取的
+ * RediSearch 索引探针一起移除：pgvector 的健康状况由普通的存储探针覆盖。</p>
  *
- * <p>The whole configuration is gated by {@code med.alert.enabled} (default {@code true}). Setting
- * it to {@code false} removes every alert bean, which is what the offline test slices and a
- * developer machine want: nothing schedules, nothing touches Redis, and no alert is emitted for the
- * absence of middleware.</p>
+ * <p>整个配置由 {@code med.alert.enabled} 控制（默认 {@code true}）。置为 {@code false} 会移除全部
+ * 告警 Bean，这正是离线测试切片和开发机想要的：不调度、不碰 Redis、也不会因为缺少中间件而发告警。</p>
  *
- * <p>{@link EnableScheduling} is declared here rather than on the application class so the scheduler
- * infrastructure is only created when alerting is actually on.</p>
+ * <p>{@link EnableScheduling} 声明在这里而不是应用主类，使调度基础设施只在告警真正开启时创建。</p>
  */
 @Configuration
 @EnableScheduling
@@ -55,9 +48,6 @@ public class MedAlertConfig {
 
     /** Bean name of the scheduled storage monitor. */
     public static final String STORAGE_MONITOR = "medStorageAlertMonitor";
-
-    /** Bean name of the scheduled RAG vector-index monitor. */
-    public static final String VECTOR_INDEX_MONITOR = "medVectorIndexAlertMonitor";
 
     /**
      * Contributes the sink that always works, even when every remote collector is down.
@@ -117,28 +107,5 @@ public class MedAlertConfig {
             ObjectProvider<MedStorageHealthIndicator> healthIndicators,
             MedAlertNotifier notifier) {
         return new MedStorageAlertMonitor(healthIndicators, notifier);
-    }
-
-    /**
-     * Contributes the scheduled RAG vector-index monitor.
-     *
-     * <p>Gated by the same switch as the probe it reads: {@code med.rag.index.enabled=false} removes
-     * both the health component and this monitor, so a deployment without Redis Stack neither reports
-     * an unhealthy index nor pages about one.</p>
-     *
-     * <p>The probe arrives as an {@link ObjectProvider} for the same reason as the storage monitor's:
-     * the context must still refresh when the indicator was not contributed.</p>
-     *
-     * @param healthIndicators provider of the {@link MedVectorIndexHealthIndicator}
-     * @param notifier         the alert dispatcher
-     * @return the vector-index monitor
-     */
-    @Bean(VECTOR_INDEX_MONITOR)
-    @ConditionalOnProperty(prefix = MedRagIndexProperties.PREFIX, name = "enabled",
-            havingValue = "true", matchIfMissing = true)
-    public MedVectorIndexAlertMonitor medVectorIndexAlertMonitor(
-            ObjectProvider<MedVectorIndexHealthIndicator> healthIndicators,
-            MedAlertNotifier notifier) {
-        return new MedVectorIndexAlertMonitor(healthIndicators, notifier);
     }
 }

@@ -13,7 +13,7 @@ import java.util.Set;
  *
  * <h2>What is measured</h2>
  * <p>Only the identifiers of the returned documents are used. No score, no distance and no text is
- * inspected, because the retrieval's ranking is produced by the official {@code RedisVectorStore}
+ * inspected, because the retrieval's ranking is produced by the official {@code PgVectorStore}
  * and is not something this project re-derives. From the ordered identifier list the result computes
  * four numbers an operator can act on:</p>
  * <ul>

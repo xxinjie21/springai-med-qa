@@ -26,7 +26,7 @@
  * <p>Two boundaries are deliberate and documented rather than accidental:</p>
  *
  * <ul>
- *   <li>the two alert monitors ({@code MedStorageAlertMonitor}, {@code MedVectorIndexAlertMonitor})
+ *   <li>the alert monitors ({@code MedStorageAlertMonitor})
  *       are <em>not</em> registered. Their liveness is a chicken-and-egg problem -- the alert chain
  *       cannot report that its own producer died -- and the process-level
  *       {@code MedQaTargetDown} rule is what covers it;</li>

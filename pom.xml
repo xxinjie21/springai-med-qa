@@ -34,10 +34,11 @@
         <spring-ai.version>1.0.0</spring-ai.version>
         <hutool.version>5.8.37</hutool.version>
         <!--
-            Testcontainers (D30 integration tests): spins up a real MySQL + Redis Stack so the
-            storage and lock chain is exercised against genuine middleware. The boot BOM does not
-            manage Testcontainers, hence the explicit BOM import below. 1.21.x is the GA line that
-            targets Java 17 and is compatible with the JUnit 5.11.x shipped by Boot 3.4.
+            Testcontainers (D30 integration tests): spins up a real MySQL + Redis Stack (and, for the
+            RAG suites, PostgreSQL + pgvector) so the storage, lock and retrieval chains are exercised
+            against genuine middleware. The boot BOM does not manage Testcontainers, hence the explicit
+            BOM import below. 1.21.x is the GA line that targets Java 17 and is compatible with the
+            JUnit 5.11.x shipped by Boot 3.4.
 
             DO NOT DOWNGRADE BELOW 1.21.0 (D34). Testcontainers hard-codes the Docker API version it
             speaks when the daemon does not advertise one to the client library. Up to 1.20.6 that
@@ -241,15 +242,16 @@
         </dependency>
 
         <!--
-            Spring AI Redis vector store starter (RediSearch/Redis Stack). Supplies the official
-            RedisVectorStore, so no cosine/L2 math, Top-K heap, LRU eviction or snapshot persistence
-            is written by hand. Version managed by the Spring AI BOM. The starter's
-            auto-configuration is excluded in application.yml because it eagerly creates the search
-            index during context refresh; config/VectorStoreConfig declares the bean lazily instead.
+            Spring AI pgvector vector store starter (PostgreSQL + pgvector). Supplies the official
+            PgVectorStore, so no cosine math, Top-K heap or index DDL is written by hand. Version
+            managed by the Spring AI BOM. The starter's auto-configuration is excluded in
+            application.yml because it would build the store on top of the ShardingSphere MySQL
+            JdbcTemplate during context refresh; config/VectorStoreConfig declares the bean lazily
+            over its own PostgreSQL pool instead.
         -->
         <dependency>
             <groupId>org.springframework.ai</groupId>
-            <artifactId>spring-ai-starter-vector-store-redis</artifactId>
+            <artifactId>spring-ai-starter-vector-store-pgvector</artifactId>
         </dependency>
 
         <!--
@@ -293,10 +295,11 @@
         </dependency>
 
         <!--
-            Integration tests (D30) only. Testcontainers boots a real MySQL + Redis Stack so the
-            storage and lock chain runs against genuine middleware; the suite is gated by a Docker
-            availability condition, so `mvn test` stays green on machines without a Docker daemon.
-            All three modules are version-managed by the Testcontainers BOM imported above.
+            Integration tests (D30) only. Testcontainers boots a real MySQL + Redis Stack (plus
+            PostgreSQL + pgvector for the RAG suites) so the storage, lock and retrieval chains run
+            against genuine middleware; the suite is gated by a Docker availability condition, so
+            `mvn test` stays green on machines without a Docker daemon. All modules are
+            version-managed by the Testcontainers BOM imported above.
         -->
         <dependency>
             <groupId>org.testcontainers</groupId>
@@ -311,6 +314,11 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>mysql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>postgresql</artifactId>
             <scope>test</scope>
         </dependency>
 

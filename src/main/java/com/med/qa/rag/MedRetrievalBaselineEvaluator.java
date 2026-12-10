@@ -11,7 +11,7 @@ import java.util.List;
  * <h2>It measures, it does not retrieve</h2>
  * <p>Every case is executed by {@link MedRetrievalService} — the same service a consultation turn
  * uses — so the questions are embedded by the official {@code EmbeddingModel}, scored and ranked by
- * the official {@code RedisVectorStore}, and narrowed by the same
+ * the official {@code PgVectorStore}, and narrowed by the same
  * {@link MedRetrievalFilters} expressions. This class only turns a case into a query, collects the
  * identifiers that came back and hands them to
  * {@link MedRetrievalBaselineCaseResult#of(MedRetrievalBaselineCase, List)}. It computes no

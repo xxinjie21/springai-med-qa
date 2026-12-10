@@ -20,8 +20,8 @@ import java.util.concurrent.atomic.AtomicReference;
  *
  * <p>Split from {@link MedSessionRetentionService} so the sweep itself stays a plain, synchronously
  * testable operation: nothing in this class decides <em>what</em> to archive, only <em>when</em> to
- * look and whom to tell. The same split is used by {@code MedStorageAlertMonitor} /
- * {@code MedVectorIndexAlertMonitor}, which poll and report while the work lives elsewhere.</p>
+ * look and whom to tell. The same split is used by {@code MedStorageAlertMonitor}, which polls and
+ * reports while the work lives elsewhere.</p>
  *
  * <h2>Why the delay is a fixed delay, not a rate</h2>
  * <p>A sweep holds the cluster mutex for as long as it takes to walk its batches. A fixed rate would

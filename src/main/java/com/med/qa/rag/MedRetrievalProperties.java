@@ -7,7 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *
  * <p>Bound from {@code med.rag.retrieval.*}. As with ingestion, these are policy limits rather than
  * algorithms: the similarity computation, the Top-K selection and the translation of a filter
- * expression into a RediSearch query are all performed by the official {@code RedisVectorStore}.
+ * expression into a JSONPath predicate are all performed by the official {@code PgVectorStore}.
  * What is configured here is only how large a single retrieval call may become, so one consultation
  * turn cannot pull an unbounded amount of clinical text into the prompt.</p>
  *

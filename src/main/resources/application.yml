@@ -9,10 +9,10 @@ spring:
       # the Lettuce connection factory of the message cache and eagerly connect to Redis during
       # context refresh; config/RedissonConfig declares the client lazily instead.
       - org.redisson.spring.starter.RedissonAutoConfigurationV2
-      # The Spring AI Redis vector store auto-configuration requires a JedisConnectionFactory bean
-      # (this application runs Spring Data Redis on Lettuce) and creates the search index eagerly
-      # during context refresh; config/VectorStoreConfig declares the store lazily instead.
-      - org.springframework.ai.vectorstore.redis.autoconfigure.RedisVectorStoreAutoConfiguration
+      # The Spring AI pgvector auto-configuration builds its store from the application's single
+      # JdbcTemplate (ShardingSphere MySQL) and creates the pgvector table eagerly during context
+      # refresh; config/VectorStoreConfig declares the store lazily over its own PostgreSQL pool.
+      - org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreAutoConfiguration
       # Flyway auto-configuration would migrate through the single DataSource bean, which here is the
       # ShardingSphere proxy - the wrong target for DDL that creates the physical shards. See
       # med.storage.migration below; config/MedFlywayConfig replaces it with a migration that runs
@@ -67,8 +67,8 @@ spring:
         # DefaultContentFormatter reads EMBED as "every metadata key minus excludedEmbedMetadataKeys"
         # - so EMBED splices tenant_id/dept_id/patient_id into the embedded text, polluting
         # similarity and pushing the isolation tags into the vector. NONE embeds the document text
-        # alone; the tags stay in the JSON value, where RediSearch still indexes them as TAG fields
-        # (med.rag.vector-store.metadata-fields), so scoped retrieval keeps working.
+        # alone; the tags stay in the document metadata, where pgvector filters them as JSONPath
+        # predicates, so scoped retrieval keeps working.
         # Deliberately NOT an environment variable: a deployment must not be able to switch the
         # isolation tags back into the vector. EmbeddingMetadataContractTest pins the effective value
         # (EMBED is also Spring AI's own default, so simply deleting this line is a regression too).
@@ -142,7 +142,7 @@ med:
     # lifecycle state of records nobody asked about, so its presence is a deployment decision), and
     # dry-run defaults to TRUE on top of that (enabling the capability still archives nothing until an
     # operator has read a report and agreed with the threshold). This mirrors the two-switch design of
-    # med.rag.index.rebuild below.
+    # the other maintenance jobs below.
     #
     # The staleness predicate is part of the archiving UPDATE itself (updated_at <= now - idle-threshold
     # in the same WHERE clause as the status change), so a session that received a question between the
@@ -354,39 +354,35 @@ med:
     acquire-timeout-millis: ${MED_RATE_LIMIT_ACQUIRE_TIMEOUT:0}
     default-rate: ${MED_RATE_LIMIT_DEFAULT_RATE:10}
     default-duration-seconds: ${MED_RATE_LIMIT_DEFAULT_DURATION:1}
-  # Medical RAG vector index (Spring AI RedisVectorStore over Redis Stack / RediSearch). Only index
-  # topology is configured; similarity search and Top-K selection belong to the official component.
-  # The prefix must stay outside the med:chat: namespace so the index never scans cached
-  # conversation windows. Retrieval is scoped through the metadata tags declared below - the
-  # documents themselves are never parsed for entities.
+  # Medical RAG vector store (Spring AI PgVectorStore over PostgreSQL + pgvector). Only store
+  # topology is configured here; similarity search, Top-K selection and metadata filtering belong to
+  # the official component. The PostgreSQL connection pool is owned by MedPgVectorJdbc and is
+  # deliberately NOT a DataSource bean: the application's single DataSource is MySQL behind
+  # ShardingSphere, and a second one would make Boot's data source auto-configuration back off.
   rag:
-    vector-store:
-      index-name: ${MED_RAG_INDEX_NAME:med-doc-index}
-      prefix: ${MED_RAG_KEY_PREFIX:med:doc:}
-      content-field-name: content
-      embedding-field-name: embedding
-      # HNSW keeps recall high as the corpus grows; switch to FLAT for exact search on small sets.
-      vector-algorithm: ${MED_RAG_VECTOR_ALGORITHM:HNSW}
-      distance-metric: COSINE
-      initialize-schema: ${MED_RAG_INITIALIZE_SCHEMA:true}
-      metadata-fields:
-        - name: tenant_id
-          type: TAG
-        - name: dept_id
-          type: TAG
-        - name: patient_id
-          type: TAG
+    pgvector:
+      url: ${MED_PGVECTOR_URL:jdbc:postgresql://localhost:5433/med_vector}
+      username: ${MED_PGVECTOR_USERNAME:med}
+      password: ${MED_PGVECTOR_PASSWORD:med}
+      table-name: ${MED_PGVECTOR_TABLE:med_document_vector}
+      schema-name: ${MED_PGVECTOR_SCHEMA:public}
+      # Width of the vector column; it must equal the embedding width of the configured model.
+      dimension: ${MED_EMBEDDING_DIMENSIONS:1536}
+      top-k: ${MED_RAG_TOP_K:4}
+      pool-size: ${MED_PGVECTOR_POOL_SIZE:4}
+      connection-timeout-ms: ${MED_PGVECTOR_CONNECTION_TIMEOUT_MS:3000}
+      initialize-schema: ${MED_PGVECTOR_INITIALIZE_SCHEMA:true}
     # Document ingestion guard rails. Batching of the embedding calls themselves is Spring AI's
     # TokenCountBatchingStrategy inside the store; these limits only bound how much a single
     # ingestion call pushes at it. Documents are indexed verbatim - never split, normalized or
-    # scanned for entities - and are scoped only by the tenant/dept/patient tags declared above.
+    # scanned for entities - and are scoped only by the tenant/dept/patient metadata.
     ingestion:
       batch-size: ${MED_RAG_INGEST_BATCH_SIZE:25}
       max-content-length: ${MED_RAG_INGEST_MAX_CONTENT_LENGTH:20000}
       max-documents-per-request: ${MED_RAG_INGEST_MAX_DOCUMENTS:500}
     # Retrieval guard rails. Similarity scoring, Top-K selection and the translation of the
-    # tenant/dept/patient tag filter into a native RediSearch query are all done by the official
-    # RedisVectorStore; these limits only bound how much evidence one consultation turn may pull
+    # tenant/dept/patient metadata filter into a JSONPath predicate are all done by the official
+    # PgVectorStore; these limits only bound how much evidence one consultation turn may pull
     # into a prompt. similarity-threshold 0 is Spring AI's "accept all": a threshold tuned too high
     # returns nothing, which a clinician cannot tell apart from "the guideline does not exist".
     retrieval:
@@ -402,8 +398,8 @@ med:
       k: ${MED_RAG_HYBRID_K:60}
     # Embedding stage. The endpoint itself is configured through the official spring.ai.openai.*
     # block above; these two knobs are the ones the official properties cannot express: the width
-    # the index is built with (cross-checked against the requested dimensions at wiring time) and
-    # how documents are grouped into token-bounded embedding requests.
+    # the vector column is built with (cross-checked against the requested dimensions at wiring
+    # time) and how documents are grouped into token-bounded embedding requests.
     embedding:
       expected-dimensions: ${MED_EMBEDDING_DIMENSIONS:1536}
       encoding-type: CL100K_BASE
@@ -411,50 +407,10 @@ med:
       reserve-percentage: 0.1
     # RAG question-answer advisor (Spring AI QuestionAnswerAdvisor) tuning. The advisor is built per
     # consultation scope by MedRagAdvisorFactory; this block only sets its chain order. Retrieval
-    # Top-K, similarity threshold and the tenant/dept/patient tag isolation are governed by
+    # Top-K, similarity threshold and the tenant/dept/patient metadata isolation are governed by
     # med.rag.retrieval.* and MedRetrievalFilters, never here.
     advisor:
       order: ${MED_RAG_ADVISOR_ORDER:1}
-    # Vector-index health monitoring (D37). A reachable Redis does not imply a usable RediSearch
-    # index: the index can be absent (dropped, or FT.CREATE never succeeded because the instance is
-    # not a Redis Stack build) or present with a TAG schema that drifted from the configuration above.
-    # Neither case throws - the consultation endpoint keeps returning HTTP 200 and simply retrieves
-    # less - so both are turned into an explicit /actuator/health component and a pushed alert.
-    # expected-tag-fields MUST stay in step with the TAG entries of vector-store.metadata-fields
-    # above: the probe can only detect the drift it is told to look for.
-    # enabled=false removes both the health component and the alert monitor, which is what a
-    # deployment running the cache on a plain Redis build (no RediSearch) has to set.
-    index:
-      enabled: ${MED_RAG_INDEX_ENABLED:true}
-      check-interval: ${MED_RAG_INDEX_CHECK_INTERVAL:5m}
-      initial-delay: ${MED_RAG_INDEX_INITIAL_DELAY:1m}
-      expected-tag-fields:
-        - tenant_id
-        - dept_id
-        - patient_id
-      # Controlled index rebuild (D38). D37 makes a broken index visible; this is the repair. The
-      # rebuild drops the RediSearch index, recreates it from vector-store.* through the official
-      # store's own FT.CREATE, optionally writes a corpus back through the ordinary ingestion path,
-      # and then requires the probe to report the index as scoped-retrieval ready. A cluster-wide
-      # Redisson lock (med:lock:rag:index:rebuild:{index}) keeps two pods from rebuilding at once.
-      #
-      # enabled defaults to FALSE, unlike every other RAG switch: this is the only code path that can
-      # drop a search index, and the only one that can delete indexed documents, so its presence is a
-      # deliberate deployment decision rather than a default. allow-document-deletion is a second,
-      # independent key: enabling the rebuild is the routine repair of a drifted index, while
-      # authorising the deletion of the whole corpus is not, and the destructive mode
-      # (DROP_AND_REINGEST) is refused - without contacting Redis - unless it is set.
-      # lock-lease-time 0 would hand renewal to the Redisson watchdog; the default 10m covers an
-      # embedding-heavy corpus while still releasing a dead pod's mutex. batch-size must not exceed
-      # ingestion.max-documents-per-request, and max-documents bounds the cost of one rebuild; both
-      # contradictions fail at startup.
-      rebuild:
-        enabled: ${MED_RAG_INDEX_REBUILD_ENABLED:false}
-        allow-document-deletion: ${MED_RAG_INDEX_REBUILD_ALLOW_DELETE:false}
-        lock-wait-time: ${MED_RAG_INDEX_REBUILD_LOCK_WAIT:5s}
-        lock-lease-time: ${MED_RAG_INDEX_REBUILD_LOCK_LEASE:10m}
-        batch-size: ${MED_RAG_INDEX_REBUILD_BATCH_SIZE:50}
-        max-documents: ${MED_RAG_INDEX_REBUILD_MAX_DOCUMENTS:5000}
   # Push-based alerting (D33). Actuator answers "am I healthy?" only to whoever asks; the monitor in
   # com.med.qa.alert polls the same storage probe on a schedule and pushes what it finds through the
   # log and Micrometer sinks. check-interval / initial-delay are read straight by the @Scheduled

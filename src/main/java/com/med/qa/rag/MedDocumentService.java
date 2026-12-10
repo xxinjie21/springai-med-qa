@@ -19,42 +19,36 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * Ingestion of medical documents into the RAG vector store.
+ * 把医疗文档写入 RAG 向量存储的入库服务。
  *
- * <h2>Responsibility</h2>
- * <p>Turn a {@link MedDocumentRequest} into a Spring AI {@link Document} carrying the
- * tenant / department / patient tags of its {@link MedDocumentScope}, then hand the documents to
- * the official {@link VectorStore} in bounded batches. Embedding, vector encoding, index writes and
- * Top-K search are entirely the store's business; this class contains no vector math, no chunking
- * and no retrieval logic.</p>
+ * <h2>职责</h2>
+ * <p>把 {@link MedDocumentRequest} 转成携带 {@link MedDocumentScope} 的 tenant / department /
+ * patient 标签的 Spring AI {@link Document}，再按有界批次交给官方 {@link VectorStore}。
+ * Embedding、向量编码、索引写入与 Top-K 检索完全属于向量存储；这个类没有向量数学、没有切块、
+ * 也没有检索逻辑。</p>
  *
- * <p>The same class owns the removal half: {@link #deleteByScope(MedDocumentScope)} deletes an entire
- * isolation scope through the same metadata predicate retrieval uses. It is deliberately the only
- * deletion primitive — the method's javadoc explains why an id-based delete cannot be made
- * scope-safe (D42).</p>
+ * <p>同一个类负责删除的一半：{@link #deleteByScope(MedDocumentScope)} 通过与检索相同的元数据谓词
+ * 删除整个隔离 scope。它刻意是唯一的删除原语——方法注释解释了为什么按 id 删除无法做到 scope 安全
+ * （D42）。</p>
  *
- * <h2>Hard constraint: no content analysis</h2>
- * <p>The document text is passed through verbatim. It is never split, normalized, tokenized or
- * scanned for clinical entities, and it is never written to a log. Retrieval is later narrowed
- * purely by the metadata tags declared here, through the official
- * {@code FilterExpressionBuilder}.</p>
+ * <h2>硬约束：不分析内容</h2>
+ * <p>文档文本原样传递。它从不被拆分、规范化、分词或扫描临床实体，也从不写进日志。之后的检索只按这里
+ * 声明的元数据标签、通过官方 {@code FilterExpressionBuilder} 收窄。</p>
  *
- * <h2>Failure semantics</h2>
+ * <h2>失败语义</h2>
  * <ul>
- *   <li>{@link IllegalArgumentException} — the caller passed {@code null} where the contract forbids
- *       it; a programming error, never a business outcome.</li>
- *   <li>{@link BizException} with {@link ErrorCode#BAD_REQUEST} — the submitted data violates a
- *       configured policy limit (document too long, too many documents, metadata key colliding with
- *       a reserved JSON field of the index).</li>
- *   <li>{@link BizException} with {@link ErrorCode#LLM_SERVICE_ERROR} — the embedding endpoint
- *       failed; Spring AI reports these as {@link TransientAiException} /
- *       {@link NonTransientAiException}.</li>
- *   <li>{@link BizException} with {@link ErrorCode#STORAGE_ERROR} — the index write failed.</li>
+ *   <li>{@link IllegalArgumentException} —— 调用方在契约禁止的地方传了 {@code null}；
+ *       这是编程错误，绝不是业务结果。</li>
+ *   <li>{@link BizException} 携带 {@link ErrorCode#BAD_REQUEST} —— 提交的数据违反配置的策略上限
+ *       （文档过长、文档过多、元数据键与向量存储保留列冲突）。</li>
+ *   <li>{@link BizException} 携带 {@link ErrorCode#LLM_SERVICE_ERROR} —— embedding 端点失败；
+ *       Spring AI 以 {@link TransientAiException} / {@link NonTransientAiException} 报告。</li>
+ *   <li>{@link BizException} 携带 {@link ErrorCode#STORAGE_ERROR} —— 向量存储写入失败。</li>
  * </ul>
- * <p>Ingestion never degrades silently: a document that was not indexed would be invisible to
- * retrieval, and a doctor would get an answer built on an incomplete corpus without any signal.</p>
+ * <p>入库从不静默降级：没写进去的文档对检索不可见，医生会拿到基于不完整语料的答案而没有任何信号。</p>
  */
 @Service
 public class MedDocumentService {
@@ -62,13 +56,21 @@ public class MedDocumentService {
     /** Metadata key holding the ingestion timestamp, in epoch milliseconds. */
     public static final String METADATA_INGESTED_AT = "ingested_at";
 
+    /**
+     * pgvector 表布局占用的元数据键。
+     *
+     * <p>{@code PgVectorStore} 把 {@code id}、{@code content}、{@code metadata} 与
+     * {@code embedding} 写成表列，并把文档元数据序列化进 {@code metadata} JSON 列。调用方若用其中
+     * 之一作元数据键，读取时会遮蔽列值或让文档语义含混，因此在入库时直接拒绝，而不是让它静默污染检索。</p>
+     */
+    public static final Set<String> RESERVED_METADATA_KEYS =
+            Set.of("id", "content", "metadata", "embedding");
+
     private static final Logger log = LoggerFactory.getLogger(MedDocumentService.class);
 
     private static final int MAX_CAUSE_DEPTH = 16;
 
     private final VectorStore vectorStore;
-
-    private final MedVectorStoreProperties storeProperties;
 
     private final MedDocumentIngestionProperties ingestionProperties;
 
@@ -77,40 +79,32 @@ public class MedDocumentService {
     /**
      * Creates the service used by the application context.
      *
-     * <p>The vector store is injected {@link Lazy}: it opens a Redis connection and creates the
-     * search index on first use, which must not happen during context refresh.</p>
+     * <p>The vector store is injected {@link Lazy}: it opens a PostgreSQL connection and creates the
+     * vector table on first use, which must not happen during context refresh.</p>
      *
      * @param vectorStore         official vector store, must not be {@code null}
-     * @param storeProperties     index topology, used to reject metadata keys that would collide
-     *                            with the content or embedding JSON fields, must not be {@code null}
      * @param ingestionProperties ingestion guard rails, must not be {@code null}
      */
     @Autowired
     public MedDocumentService(@Lazy VectorStore vectorStore,
-                              MedVectorStoreProperties storeProperties,
                               MedDocumentIngestionProperties ingestionProperties) {
-        this(vectorStore, storeProperties, ingestionProperties, Clock.systemUTC());
+        this(vectorStore, ingestionProperties, Clock.systemUTC());
     }
 
     /**
      * Creates the service with an explicit clock, so ingestion timestamps are deterministic in tests.
      *
      * @param vectorStore         official vector store, must not be {@code null}
-     * @param storeProperties     index topology, must not be {@code null}
      * @param ingestionProperties ingestion guard rails, must not be {@code null}
      * @param clock               clock stamping {@value #METADATA_INGESTED_AT}, must not be
      *                            {@code null}
      * @throws IllegalArgumentException if any argument is {@code null}
      */
     public MedDocumentService(VectorStore vectorStore,
-                              MedVectorStoreProperties storeProperties,
                               MedDocumentIngestionProperties ingestionProperties,
                               Clock clock) {
         if (vectorStore == null) {
             throw new IllegalArgumentException("vectorStore must not be null");
-        }
-        if (storeProperties == null) {
-            throw new IllegalArgumentException("storeProperties must not be null");
         }
         if (ingestionProperties == null) {
             throw new IllegalArgumentException("ingestionProperties must not be null");
@@ -119,7 +113,6 @@ public class MedDocumentService {
             throw new IllegalArgumentException("clock must not be null");
         }
         this.vectorStore = vectorStore;
-        this.storeProperties = storeProperties;
         this.ingestionProperties = ingestionProperties;
         this.clock = clock;
     }
@@ -175,8 +168,7 @@ public class MedDocumentService {
                 ids.add(document.getId());
             }
         }
-        log.debug("indexed {} medical document(s) into vector index '{}'",
-                ids.size(), storeProperties.getIndexName());
+        log.debug("indexed {} medical document(s) into the medical vector store", ids.size());
         return ids;
     }
 
@@ -220,9 +212,9 @@ public class MedDocumentService {
      * @param request document to convert, must not be {@code null}
      * @return the document to hand to the vector store, never {@code null}
      * @throws IllegalArgumentException if {@code request} is {@code null}
-     * @throws BizException             {@link ErrorCode#BAD_REQUEST} when the text is longer than
-     *                                  {@code med.rag.ingestion.max-content-length} or a metadata
-     *                                  key collides with the content / embedding field of the index
+     * @throws BizException             {@link ErrorCode#BAD_REQUEST} 当文本超过
+     *                                  {@code med.rag.ingestion.max-content-length}，或元数据键与
+     *                                  向量存储保留列冲突
      */
     public Document toDocument(MedDocumentRequest request) {
         if (request == null) {
@@ -251,28 +243,21 @@ public class MedDocumentService {
     }
 
     /**
-     * Removes every document of an isolation scope.
+     * 删除一个隔离 scope 的全部文档。
      *
-     * <h2>The only deletion primitive, and why (D42)</h2>
-     * <p>Deletion is expressed exclusively in terms of the isolation triple. An earlier revision also
-     * offered a delete-by-identifier, and that primitive is what let any staff key remove another
-     * department's vectors by guessing a document id: the store keys documents by id, the isolation
-     * tags live inside the JSON value, and RediSearch does not index the key — so "these ids
-     * <em>and</em> this scope" cannot be expressed as one filter, and an unbounded
-     * {@code VectorStore#delete(List)} can never be made scope-safe. The id-based methods were
-     * therefore removed rather than guarded; a future need for single-document deletion has to be
-     * answered by putting the document id into the indexed metadata deliberately, not by reaching
-     * around the isolation model.</p>
+     * <h2>唯一的删除原语，以及为什么（D42）</h2>
+     * <p>删除只以隔离三元组表达。早先的版本还提供按标识符删除，正是这个原语让任何 staff Key
+     * 只要猜到一个文档 id 就能删掉别的科室的向量：过滤语言只作用于 metadata JSON，id 是独立列，
+     * 因此「这批 id <em>且</em> 属于我的 scope」无法表达成一个过滤条件，而无界的
+     * {@code VectorStore#delete(List)} 永远做不到 scope 安全。所以按 id 的方法被删除而不是加守卫；
+     * 将来若真需要单文档删除，正确做法是刻意把文档 id 写进元数据，而不是绕过隔离模型。</p>
      *
-     * <p>A patient-scoped delete removes only that patient's own documents (the department-wide
-     * shared documents are deliberately left untouched); a department-wide delete removes every
-     * document of the department, including the shared ones. The isolation filter is the same
-     * predicate retrieval already uses, so deletion can never widen past what the caller is entitled
-     * to.</p>
+     * <p>患者级删除只删该患者自己的文档（科室共享文档刻意保留）；科室级删除会删掉该科室的全部文档，
+     * 包括共享文档。隔离过滤条件就是检索已在使用的同一个谓词，因此删除永远不会超出调用方有权访问的范围。</p>
      *
-     * @param scope tags of the documents to remove, must not be {@code null}
-     * @throws BizException {@link ErrorCode#BAD_REQUEST} when the scope is {@code null},
-     *                      {@link ErrorCode#STORAGE_ERROR} when the index delete fails
+     * @param scope 要删除的文档标签，不能为 {@code null}
+     * @throws BizException {@link ErrorCode#BAD_REQUEST} 当 scope 为 {@code null}，
+     *                      {@link ErrorCode#STORAGE_ERROR} 当向量存储删除失败
      */
     public void deleteByScope(MedDocumentScope scope) {
         if (scope == null) {
@@ -286,24 +271,22 @@ public class MedDocumentService {
             throw ex;
         } catch (RuntimeException ex) {
             ErrorCode errorCode = classifyFailure(ex);
-            log.error("failed to delete documents of scope {} from index '{}'",
-                    scope, storeProperties.getIndexName(), ex);
+            log.error("failed to delete documents of scope {} from the medical vector store",
+                    scope, ex);
             throw new BizException(errorCode,
-                    "failed to delete documents of scope " + scope + " from vector index '"
-                            + storeProperties.getIndexName() + "'", ex);
+                    "failed to delete documents of scope " + scope + " from the medical vector store", ex);
         }
     }
 
     /**
-     * Maps a vector store failure onto the business error code the caller should see.
+     * 把向量存储的失败映射成调用方应看到的业务错误码。
      *
-     * <p>Spring AI wraps every embedding endpoint failure into {@link TransientAiException} or
-     * {@link NonTransientAiException}; anything else that escapes {@code VectorStore#add} comes from
-     * the index write itself. Distinguishing the two matters operationally: one points at the model
-     * gateway, the other at Redis.</p>
+     * <p>Spring AI 把 embedding 端点的失败包装成 {@link TransientAiException} 或
+     * {@link NonTransientAiException}；从 {@code VectorStore#add} 逃出来的其他异常都来自向量存储写入本身。
+     * 区分两者在运维上很重要：一个指向模型网关，另一个指向 PostgreSQL。</p>
      *
-     * @param failure exception thrown by the vector store, may be {@code null}
-     * @return {@link ErrorCode#LLM_SERVICE_ERROR} when the embedding endpoint failed, otherwise
+     * @param failure 向量存储抛出的异常，可以为 {@code null}
+     * @return embedding 端点失败时返回 {@link ErrorCode#LLM_SERVICE_ERROR}，否则
      *         {@link ErrorCode#STORAGE_ERROR}
      */
     public static ErrorCode classifyFailure(@Nullable Throwable failure) {
@@ -322,20 +305,19 @@ public class MedDocumentService {
     }
 
     /**
-     * Rejects a metadata key that would collide with a JSON field owned by the index.
+     * Rejects a metadata key that would collide with a column owned by the pgvector table.
      *
-     * <p>{@code RedisVectorStore} stores the document text and its embedding as plain attributes of
-     * the same JSON object as the metadata. A metadata entry named like one of them would overwrite
-     * the indexed content or the vector, corrupting retrieval silently.</p>
+     * <p>The store writes the identifier, the text, the embedding and the serialized metadata into
+     * fixed columns. A metadata entry named like one of them would shadow a column value on read and
+     * corrupt retrieval silently.</p>
      *
      * @param key caller-supplied metadata key
-     * @throws BizException {@link ErrorCode#BAD_REQUEST} if the key is reserved by the index
+     * @throws BizException {@link ErrorCode#BAD_REQUEST} if the key is reserved by the store
      */
     private void rejectReservedField(String key) {
-        if (storeProperties.getContentFieldName().equals(key)
-                || storeProperties.getEmbeddingFieldName().equals(key)) {
+        if (RESERVED_METADATA_KEYS.contains(key)) {
             throw new BizException(ErrorCode.BAD_REQUEST,
-                    "document metadata must not use '" + key + "', which is reserved by the vector index");
+                    "document metadata must not use '" + key + "', which is reserved by the vector store");
         }
     }
 
@@ -346,11 +328,11 @@ public class MedDocumentService {
             throw ex;
         } catch (RuntimeException ex) {
             ErrorCode errorCode = classifyFailure(ex);
-            log.error("failed to index {} medical document(s) at offset {} into index '{}'",
-                    batch.size(), offset, storeProperties.getIndexName(), ex);
+            log.error("failed to index {} medical document(s) at offset {} into the medical vector store",
+                    batch.size(), offset, ex);
             throw new BizException(errorCode,
                     "failed to index " + batch.size() + " document(s) at offset " + offset
-                            + " into vector index '" + storeProperties.getIndexName() + "'", ex);
+                            + " into the medical vector store", ex);
         }
     }
 }
