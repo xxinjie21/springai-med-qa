@@ -26,7 +26,8 @@
 flowchart LR
     CLIENT["患者 / 医生工作台"] --> APP["springai-med-qa<br/>:8080"]
     APP --> MYSQL[("MySQL 8<br/>:3306<br/>med_qa")]
-    APP --> REDIS[("Redis Stack<br/>:6379<br/>缓存 + 向量索引")]
+    APP --> REDIS[("Redis<br/>:6379<br/>缓存 + 锁 + 限流")]
+    APP --> PG[("PostgreSQL + pgvector<br/>:5433<br/>med_vector")]
     APP --> LLM["LLM / Embedding 网关<br/>OpenAI 兼容"]
     APP --> ACT["/actuator/health"]
 ```
@@ -36,11 +37,13 @@ flowchart LR
 | Docker + Docker Compose | Docker 24+ / Compose v2 | 全栈编排（推荐方式） |
 | JDK | 17（运行 jar 部署时） | 应用运行时 |
 | MySQL | 8.0.x | 真相源：16 张 `med_message_{0..15}` 分表 + `med_session` + `med_audit_log` |
-| Redis | Redis Stack 7.x（**必须带 RediSearch + RedisJSON**） | 会话缓存、Redisson 锁/限流、向量索引 |
+| Redis | Redis Stack 7.x（或普通 Redis） | 会话缓存、Redisson 锁/限流 |
+| PostgreSQL + pgvector | PostgreSQL 16 + pgvector（镜像 `pgvector/pgvector:pg16`） | RAG 向量表 `med_document_vector`（HNSW / COSINE） |
 | LLM / Embedding 网关 | OpenAI 兼容协议 | 问诊生成与文档向量化 |
 
-> Redis **必须**是 Redis Stack（或挂载 RediSearch/RedisJSON 模块）。普通 Redis 无法创建向量索引，
-> `RedisVectorStore` 初始化会失败。
+> 向量索引已经不在 Redis 里：Redis 只做缓存、锁与限流，RAG 向量库是 PostgreSQL + pgvector。
+> pgvector 连接池由 `MedPgVectorJdbc` 自持，**刻意不注册为 `DataSource` Bean**——应用的唯一
+> `DataSource` 必须留给 MySQL / ShardingSphere 链路。
 
 **MySQL 字符集是硬前置条件，不是可选项（D46）**
 
@@ -80,6 +83,7 @@ Flyway V1 的建表语句**刻意不 pin `ENGINE` / `DEFAULT CHARSET`**——同
 | `3306` | mysql | 仅本地调试建议映射，生产可不暴露 |
 | `6379` | redis-stack | Redis 协议 |
 | `8001` | redis-stack | RedisInsight UI，生产建议关闭映射 |
+| `5433` | pgvector | PostgreSQL 协议（容器内 5432） |
 
 ---
 
@@ -172,51 +176,36 @@ scripts/verify-docker-build.sh my-registry/med-qa:check
 daemon is reachable` 说明 runner 上没有可用 Docker，或 Testcontainers 版本低于 1.21.0
 （`TestcontainersVersionTest` 守这条下限）。若本机确实没有 Docker，去掉该开关即可退回「可跳过」。
 
-**镜像层缓存**：集成阶段用 `docker save` / `docker load` 归档 `mysql:8.0.36` 与
-`redis/redis-stack:7.4.0-v3` 并交给 `actions/cache` 复用；缓存键里写死了这两个 tag。
+**镜像层缓存**：集成阶段用 `docker save` / `docker load` 归档 `mysql:8.0.36`、
+`redis/redis-stack:7.4.0-v3` 与 `pgvector/pgvector:pg16` 并交给 `actions/cache` 复用；缓存键里写死了这些 tag。
 升级镜像版本时**必须同时改缓存键**，否则会还原出旧镜像——`CiIntegrationStageConfigTest` 会拦住这种漂移。
 
-### 2.5 RAG 标签检索的真实中间件验证（D36）
+### 2.5 RAG 检索的真实中间件验证（D36）
 
-`MedRagRetrievalIntegrationTest` 复用同一个 `redis/redis-stack:7.4.0-v3` 镜像，把 RAG 链路接到真实
-Redis Stack 上：官方 `RedisVectorStore`、它建出来的索引、写进 Redis 的 JSON 文档、官方 store 翻译的
-TAG 过滤，以及 `MedDocumentService` / `MedRetrievalService` / `QuestionAnswerAdvisor`。
+`MedRagRetrievalIntegrationTest` 用 Testcontainers 起真实 PostgreSQL + pgvector（`pgvector/pgvector:pg16`），把 RAG 链路整条接上去：官方 `PgVectorStore`、它建出来的向量表与 HNSW 索引、写进 PostgreSQL 的文档行、官方 store 翻译的 JSONPath 过滤，以及 `MedDocumentService` / `MedRetrievalService` / `QuestionAnswerAdvisor`。
 
 唯一被替身顶掉的是 Embedding 网关（`DeterministicEmbeddingModel`）：真实 `EmbeddingModel` 要打外部模型
 API，测试环境既没有凭据也无法保证可复现。替身只做「文本 → 向量」，相似度计算、Top-K、排序与过滤求值
-仍全部发生在 Redis Stack 里。因此**部署到现场时，RAG 检索行为与这条测试验证的是同一套代码路径**，
+仍全部发生在 PostgreSQL 里。因此**部署到现场时，RAG 检索行为与这条测试验证的是同一套代码路径**，
 但索引里的向量由真实网关生成——两者的差异仅在向量数值本身。
 
-> **这条链路第一次接上真实索引（D36）就抓到一个「检索不可用」的缺陷：标识符未转义。**
->
-> RediSearch 的 `TAG` 查询语法保留了一批字符（`-`、`.`、`:` 等），而官方
-> `RedisFilterExpressionConverter` 把值原样写进查询串。两种症状都实测到了：
->
-> | 场景 | 未转义的结果 |
-> |---|---|
-> | 等值过滤 `tenant_id == tenant-rag-a` | `Syntax error at offset 24 near a`，该科室全部检索失败 |
-> | `IN` 过滤 `patient_id IN [patient-rag-1, __shared__]` | **不报错**，但只返回 `__shared__`——患者自己的病历被静默丢弃 |
->
-> 第二种更危险：医生拿到的答案只基于科室指南，而系统没有任何异常信号。现场标识符（UUID、`dept-cardio`
-> 这类）几乎必然带连字符，也就是说这条路径此前在真实环境里根本不可用。
-> 修复方式是 `MedRetrievalFilters.escapeTagValue`：**只转义查询**，索引里仍写原始标识符，
-> 兜底校验 `MedRetrievalFilters.matches` 也仍按原始值比对。
->
-> 此前所有离线单测的标识符都是 `hosp1` / `p9001` 这类纯字母数字，恰好绕开了全部保留字符，
-> 所以纯文本断言一直是绿的。现由 `MedRetrievalFiltersTest` 的转义用例与
-> `MedRagRetrievalIntegrationTest` 的连字符标识符共同守住。
+> **标签值原样进入 JSONPath，不做转义。** 官方 `PgVectorFilterExpressionConverter` 生成
+> `$.tenant_id == "tenant-rag-a"` 这样的谓词，连字符在 JSONPath 字符串里没有特殊含义。
+> 但 `'`、`"`、`\` 不能出现：官方 store 把谓词拼进 SQL 字符串字面量，单引号会截断 SQL，双引号会
+> 截断 JSONPath。`MedDocumentScope.requireTag` 在 scope 创建时拒绝它们。
+> 由 `MedRetrievalFiltersTest` 的 JSONPath 用例与 `MedRagRetrievalIntegrationTest` 的连字符标识符共同守住。
 
 ### 2.6 检索质量回归基线（D39）
 
-D36 证明 RAG 链路**能**工作，D37/D38 守住索引这一层；D39 守住真正交付的东西——**检索质量**。同一个问题，
+D36 证明 RAG 链路**能**工作，pgvector 守住向量这一层；D39 守住真正交付的东西——**检索质量**。同一个问题，
 昨天能召回的病历今天还在不在、最相关的那条还在不在第一位、范围内不该出现的文档有没有冒出来。这三类变化
-都不会让任何探针变红：服务健康、接口 200、索引存在且 TAG Schema 一致。
+都不会让任何探针变红：服务健康、接口 200、向量表可查。
 
 金标集固定在 `src/test/resources/rag/retrieval-baseline.json`，语料固定在同名集成测试里，两者一起构成
 「这个语料 + 这些问题 = 这些答案」的冻结契约。**改动检索路径（索引拓扑、入库元数据、过滤表达式）后必须重跑它**：
 
 ```bash
-# 需要 Docker（Testcontainers 起真实 Redis Stack）
+# 需要 Docker（Testcontainers 起真实 PostgreSQL + pgvector）
 ./mvnw -Dtest=MedRetrievalBaselineIntegrationTest test
 
 # Windows PowerShell：每个 -D 参数都要加双引号
@@ -227,9 +216,9 @@ $env:JAVA_HOME="F:\jdk17"; .\mvnw.cmd "-Dtest=MedRetrievalBaselineIntegrationTes
 
 | 失败形态 | 失败摘要里的关键字 | 先看哪里 |
 |---|---|---|
-| 召回下降 | `recall ... is below the required ...; missing [...]` | 该用例作用域内是否有文档被过滤条件吃掉；确认 `med.rag.vector-store.metadata-fields` 与入库时写入的元数据键一致 |
-| 排序变化 | `the best-ranked document is '...' but '...' was expected` | 换过 Embedding 模型或向量算法（`vector-algorithm` / `distance-metric`）都会改变排序；确认是有意为之再更新金标集 |
-| 越权泄漏 | `out-of-scope documents were returned: [...]` | **最高优先级**：过滤表达式或索引 TAG 定义出了问题，等价于 D36 的静默丢弃缺陷，先按 §7.1 检查索引健康 |
+| 召回下降 | `recall ... is below the required ...; missing [...]` | 该用例作用域内是否有文档被过滤条件吃掉；确认过滤键与入库时写入的元数据键一致，并确认 `MED_RAG_SIMILARITY_THRESHOLD` 没有被调高 |
+| 排序变化 | `the best-ranked document is '...' but '...' was expected` | 换过 Embedding 模型、向量维度（`MED_EMBEDDING_DIMENSIONS`）或距离度量都会改变排序；确认是有意为之再更新金标集 |
+| 越权泄漏 | `out-of-scope documents were returned: [...]` | **最高优先级**：过滤表达式或作用域标签出了问题，先按 §7.1 检查 pgvector 的 metadata 列 |
 
 > 金标集是**数据**，更新它是正常的迭代动作（加问题、加禁止文档、收紧 `minRecall`）；但一次「因为改了检索
 > 实现所以顺手改了期望」的更新，必须同时把 `version` 递增，让 CI 历史里能区分「基线推进」与「基线被迁就」。
@@ -444,10 +433,11 @@ livenessProbe:
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `MED_RAG_INDEX_NAME` | `med-doc-index` | RediSearch 索引名 |
-| `MED_RAG_KEY_PREFIX` | `med:doc:` | 禁止与 `med:chat:` 命名空间重叠 |
-| `MED_RAG_VECTOR_ALGORITHM` | `HNSW` | 小语料可切 `FLAT` 做精确检索 |
-| `MED_RAG_INITIALIZE_SCHEMA` | `true` | 启动时建索引 |
+| `MED_PGVECTOR_URL` | `jdbc:postgresql://localhost:5433/med_vector` | pgvector JDBC 连接串 |
+| `MED_PGVECTOR_USERNAME` / `MED_PGVECTOR_PASSWORD` | `med` / `med` | pgvector 账号 |
+| `MED_PGVECTOR_TABLE` / `MED_PGVECTOR_SCHEMA` | `med_document_vector` / `public` | 向量表与 schema（必须是合法 SQL 标识符） |
+| `MED_PGVECTOR_POOL_SIZE` / `MED_PGVECTOR_CONNECTION_TIMEOUT_MS` | `4` / `3000` | 连接池大小与连接超时 |
+| `MED_PGVECTOR_INITIALIZE_SCHEMA` | `true` | 首次检索时建表、建 HNSW 索引 |
 | `MED_RAG_TOP_K` / `MED_RAG_MAX_TOP_K` | `4` / `50` | 单次召回上限 |
 | `MED_RAG_SIMILARITY_THRESHOLD` | `0.0` | `0` = 接受全部，避免"指南看起来不存在" |
 | `MED_RAG_MAX_QUERY_LENGTH` | `1000` | 查询长度上限 |
@@ -455,13 +445,6 @@ livenessProbe:
 | `MED_RAG_INGEST_MAX_CONTENT_LENGTH` | `20000` | 单文档字符上限 |
 | `MED_RAG_INGEST_MAX_DOCUMENTS` | `500` | 单次请求文档数上限 |
 | `MED_RAG_ADVISOR_ORDER` | `1` | `QuestionAnswerAdvisor` 链序 |
-| `MED_RAG_INDEX_ENABLED` | `true` | 向量索引健康探针开关（**非 Redis Stack 部署必须置 `false`**，否则 Pod 会被判为不健康） |
-| `MED_RAG_INDEX_CHECK_INTERVAL` / `MED_RAG_INDEX_INITIAL_DELAY` | `5m` / `1m` | 索引探针轮询间隔与启动宽限期 |
-| `MED_RAG_INDEX_REBUILD_ENABLED` | `false` | 受控索引重建开关（D38）。**默认关闭**：这是唯一能删除搜索索引的代码路径，需要时再显式打开 |
-| `MED_RAG_INDEX_REBUILD_ALLOW_DELETE` | `false` | 是否允许 `DROP_AND_REINGEST`（连已入库文档一起删）。与上一项独立，默认拒绝 |
-| `MED_RAG_INDEX_REBUILD_BATCH_SIZE` | `50` | 重建回写批大小；不得超过 `MED_RAG_INGEST_MAX_DOCUMENTS`（矛盾在启动时报错） |
-| `MED_RAG_INDEX_REBUILD_MAX_DOCUMENTS` | `5000` | 单次重建语料上限，超出即拒绝（避免误触发全量重嵌入） |
-| `MED_RAG_INDEX_REBUILD_LOCK_WAIT` / `..._LOCK_LEASE` | `5s` / `10m` | 重建互斥等待与租约；租约 `0` 表示交给 Redisson 看门狗续期 |
 
 ---
 
@@ -471,7 +454,7 @@ livenessProbe:
 |---|---|---|
 | 数据库 + 账号 | `docker/mysql/init/01-create-db.sql`（Compose 首次启动执行一次，幂等） | 建 `med_qa` 库（utf8mb4）、建 `med_qa@%` / `med_qa@localhost` 账号并授权 |
 | 表结构 | Flyway V1–V7（应用启动时执行，**直连物理 MySQL**） | V1：`med_message_{0..15}` 16 张分表；V2：`med_session`；V3：`med_audit_log`；V4：`med_session` 的保留策略索引 `idx_med_session_retention (status, updated_at)`（D47，见 7.8）；V5：冷归档表 `med_message_archive` + `med_session_archive`（D48，见 7.9）；V6：`med_session` 的清理标记 `purged_at`（D50，见 7.11）；V7：`med_audit_log` 的保留裁剪索引 `idx_med_audit_log_retention (created_at)`（D55，见 7.16） |
-| 向量索引 | Spring AI `RedisVectorStore`（`initialize-schema=true`） | RediSearch 索引 `med-doc-index`，TAG 字段 `tenant_id` / `dept_id` / `patient_id` |
+| 向量表 | Spring AI `PgVectorStore`（`initialize-schema=true`） | PostgreSQL 表 `med_document_vector`（`id TEXT`、`content`、`metadata JSON`、`embedding vector`），HNSW 索引 + COSINE 距离；元数据以 JSONPath 过滤 |
 
 分片规则见 `src/main/resources/sharding/med-sharding.yaml`：
 `med_message` 按 `session_id` 经 `MED_CRC32_MOD` 算法插件路由到 16 张物理表；
@@ -525,8 +508,8 @@ Flyway 先通过代理读 `information_schema` 判断库不存在、于是执行
 | 检查 | 命令 | 期望 |
 |---|---|---|
 | 应用存活 | `curl -fsS http://localhost:8080/actuator/health` | HTTP 200 |
-| Compose 服务状态 | `docker compose ps` | `app` / `mysql` / `redis-stack` 均 `healthy` |
-| 向量索引就绪 | `docker exec med-qa-redis-stack redis-cli FT.INFO med-doc-index` | 返回索引信息 |
+| Compose 服务状态 | `docker compose ps` | `app` / `mysql` / `redis-stack` / `pgvector` 均 `healthy` |
+| 向量表就绪 | `docker compose exec pgvector psql -U med -d med_vector -c '\d med_document_vector'` | 返回表结构（首次检索后才存在） |
 | 指标暴露 | `curl -fsS http://localhost:8080/actuator/prometheus` | Prometheus 文本格式指标 |
 | API 文档 | 浏览器打开 `http://localhost:8080/swagger-ui.html` | 可看到 chat / session / rag 三组 |
 
@@ -550,93 +533,37 @@ Actuator 暴露范围由 `application.yml` 控制：`management.endpoints.web.ex
 | 组件 | 判定 |
 |---|---|
 | `med-storage` | `mysql` / `redis` 各自连通性，明细值 `available` |
-| `med-vector-index`（D37） | RAG 向量索引的存在性与 TAG 字段一致性，`reason` ∈ `index-missing` / `schema-drift` / `unreachable` |
 
-### 7.1 向量索引健康与 Schema 漂移（D37）
+### 7.1 pgvector 向量库
 
-`med-storage` 只回答「Redis 通不通」。**Redis 通 ≠ 检索可用**：索引可以被手工删掉，或因为实例不是
-Redis Stack 版而从未建成功；也可以存在、但 TAG 字段与配置漂移（字段改名后旧索引没跟着变）。
-两种情况都**不抛异常**——接口照样 200，只是召回变少——所以任何连通性探针都发现不了。
+RAG 向量库是 PostgreSQL + pgvector，由 `med.rag.pgvector.*` 配置。连接池由 `MedPgVectorJdbc`
+懒建并自持，**不是 `DataSource` Bean**：应用的唯一 `DataSource` 必须留给 MySQL / ShardingSphere，
+注册第二个会让 Spring Boot 的数据源自动配置整体退让，MySQL 链路全部失效。
 
-`MedVectorIndexProbe` 通过官方 Jedis 的 `FT.LIST` / `FT.INFO` 读出索引的存在性、文档数、扫描前缀
-与 TAG 字段（**只读元数据**，不做任何向量或检索计算），`MedVectorIndexHealthIndicator` 据此给出：
-
-| `reason` | 触发条件 | 现场处置 |
-|---|---|---|
-| `index-missing` | `FT.LIST` 未报告索引 | 确认 Redis 是 Redis Stack 版；用 `RagAdminController` 重新入库或执行 D38 的重建 |
-| `schema-drift` | 索引未声明 `med.rag.index.expected-tag-fields` 中的 TAG 字段 | 比对 `med.rag.vector-store.metadata-fields`，重建索引 |
-| `unreachable` | 探针本身抛异常 | 先按 Redis 故障处理，此时索引结论不可信 |
-
-> `med.rag.index.expected-tag-fields`（默认 `tenant_id` / `dept_id` / `patient_id`）必须与
-> `med.rag.vector-store.metadata-fields` 中的 `TAG` 项保持一致——探针只能发现「你让它去找」的漂移。
-> 只监控、不重建：重建属 D38，探针永远不会写 Redis。
-
-`MedVectorIndexAlertMonitor` 复用 `med.alert.*` 链路推送：降级 `WARNING`（`rag-index-degraded`）、
-恢复 `INFO`（`rag-index-recovered`）、探测失败 `CRITICAL`（`rag-index-probe-failed`）。
-Prometheus 规则 `MedQaRagIndexDegraded` 消费 `med_qa_alert_total{code="rag-index-degraded"}`。
-
-> **`unreachable` 与另外两种 `reason` 不是同一件事（D43）**：`index-missing` / `schema-drift` 是
-> 「探针跑完了，结论是索引需要修」，所以只报 `WARNING`；`unreachable` 是「探针根本没拿到结论」，
-> 按 `CRITICAL` 处理并触发 `MedQaRagIndexProbeFailed` 规则。这个分流必须做在
-> `MedVectorIndexHealthIndicator` 里——`AbstractHealthIndicator#health()` 是 `final` 且把异常吞成
-> 普通 `DOWN`，调用方无法用 `try/catch` 区分「探针挂了」与「索引坏了」。详见 §7.5。
-
-### 7.2 索引重建（D38）
-
-D37 只监控、不重建；D38 补上受控的修复动作。`MedVectorIndexRebuilder` 把「删索引 → 按当前配置重建 → 回写语料
-→ 校验」变成一次带分布式互斥、带验收、带报告的操作，全部复用官方组件：
-
-| 步骤 | 复用组件 |
+| 项 | 说明 |
 |---|---|
-| 互斥 | Redisson `RLock`，键 `med:lock:rag:index:rebuild:{index}` |
-| 删除 | 官方 Jedis `FT.DROPINDEX`（保留文档）或 `FT.DROPINDEX … DD`（连文档一起删） |
-| 重建 Schema | `RedisVectorStore#afterPropertiesSet()`，即官方生命周期钩子，由 `med.rag.vector-store.*` 发 `FT.CREATE` |
-| 回写 | `MedDocumentService.ingestAll`（普通入库路径，Embedding 与 TAG 打标一致） |
-| 验收 | `MedVectorIndexProbe`：重建成功的判据与 `/actuator/health` 相同 |
+| 表结构 | `public.med_document_vector`：`id TEXT PRIMARY KEY`、`content TEXT`、`metadata JSON`、`embedding vector(1536)` |
+| 索引 | HNSW + `vector_cosine_ops`；距离度量 COSINE |
+| 建表时机 | 首次检索时由官方 `PgVectorStore#afterPropertiesSet()` 执行（`initialize-schema=true`），不是启动期 |
+| 过滤 | 官方 `PgVectorFilterExpressionConverter` 生成 JSONPath，例如 `$.tenant_id == "hosp-a"` |
 
-两种模式：
+`MED_PGVECTOR_INITIALIZE_SCHEMA=false` 时应用不会建表，表必须由部署方预先创建（维度要与
+`MED_EMBEDDING_DIMENSIONS` 一致）。表名与 schema 会被拼进 SQL，因此只接受
+`[A-Za-z_][A-Za-z0-9_]*`。
 
-| 模式 | 动作 | 用途 / 风险 |
-|---|---|---|
-| `INDEX_ONLY`（默认） | 删索引、**保留文档** | 修复 Schema 漂移。重建时 RediSearch 会重新索引前缀下已存在的 JSON 文档，因此**不丢文档、不调 Embedding** |
-| `DROP_AND_REINGEST` | 删索引 + 删文档，再回写调用方给的语料 | 语料损坏/替换。**破坏性**，需要 `MED_RAG_INDEX_REBUILD_ALLOW_DELETE=true`，否则请求在接触 Redis 之前就被拒绝 |
+**连接排查**：
 
 ```bash
-# 打开重建能力（默认关闭）
-MED_RAG_INDEX_REBUILD_ENABLED=true
-# 仅在确实要整体替换语料时才打开第二把钥匙
-MED_RAG_INDEX_REBUILD_ALLOW_DELETE=false
-# 批大小不得超过 MED_RAG_INGEST_MAX_DOCUMENTS（默认 50 vs 500），矛盾会在启动时直接失败
-MED_RAG_INDEX_REBUILD_BATCH_SIZE=50
-# 单次重建语料上限与互斥等待/租约
-MED_RAG_INDEX_REBUILD_MAX_DOCUMENTS=5000
-MED_RAG_INDEX_REBUILD_LOCK_WAIT=5s
-MED_RAG_INDEX_REBUILD_LOCK_LEASE=10m
+# 容器内直连（Compose）
+docker compose exec pgvector psql -U med -d med_vector -c '\dt'
+docker compose exec pgvector psql -U med -d med_vector -c '\d+ med_document_vector'
+
+# 看应用是否真的连上了（Hikari 池名 med-pgvector-pool）
+docker compose logs app | grep -i pgvector
 ```
 
-现场处置（对应 `MedVectorIndexHealthIndicator` 的三种 `reason`）：
-
-| `reason` | 动作 |
-|---|---|
-| `index-missing` | 先确认 Redis 是 Redis Stack 版；再以 `INDEX_ONLY` 重建（索引不存在时它就是「建索引」，不会删除任何东西） |
-| `schema-drift` | 用 `INDEX_ONLY` 重建：删掉旧索引、按当前 `med.rag.vector-store.metadata-fields` 重新 `FT.CREATE`，已入库文档会被自动重新索引，**无需重新入库** |
-| `unreachable` | 按 Redis 故障处理；此时不要重建（连不上就无法加锁，重建会直接以 `failed` 收尾） |
-
-结果与告警：
-
-- `MedIndexRebuildReport.outcome` ∈ `completed` / `verification-failed` / `failed` / `skipped-lock-held` / `refused`，
-  并带 `documentsBefore → documentsAfter`、回写条数、批次数与耗时；
-- 告警码：`rag-index-rebuild-completed`（INFO）、`rag-index-rebuild-skipped`（WARNING，含被拒绝）、
-  `rag-index-rebuild-failed`（CRITICAL）；
-- Prometheus 规则 `MedQaRagIndexRebuildFailed`（`severity: critical`）：重建失败可能让索引消失或为空，
-  比它要修的漂移更糟，因此直接呼叫值班；
-- 进度：每个阶段与每个批次发布一个 `MedIndexRebuildProgress` 快照（`currentProgress()`），
-  只含计数与阶段名，可安全打日志。
-
-> **重建不经 HTTP 暴露**：回写语料需要语料本身，而语料不在本服务库里（文档只存在于向量索引中）。
-> 触发方式由调用方决定；同时这也避免了在 `RagAdminController` 的授权边界修复前扩大攻击面。
-> **重建前请先确认 `med.rag.vector-store.initialize-schema=true`**：置 `false` 时没有任何东西会在删除后
-> 重建索引，该组合会在启动时直接失败，而不是等到重建时才报错。
+pgvector 不可达时不会拖垮应用启动：连接池设了 `initializationFailTimeout=-1`，
+错误留到第一次检索。此时 RAG 端点返回存储错误，问诊的其他能力不受影响。
 
 ### 7.3 告警链路（D33）
 
@@ -644,7 +571,6 @@ Actuator 只能回答「有人来问」时的健康状态。`com.med.qa.alert` �
 
 ```
 MedStorageAlertMonitor（@Scheduled 轮询既有 MedStorageHealthIndicator）
-MedVectorIndexAlertMonitor（@Scheduled 轮询 MedVectorIndexHealthIndicator，D37）
         └─> MedAlertNotifier（策略过滤 + Redisson TTL Map 去重）
                 ├─> LoggingMedAlertSink   → 应用日志（key=value 结构化行）
                 └─> MetricsMedAlertSink   → med_qa_alert_total（Micrometer）
@@ -655,7 +581,7 @@ MedVectorIndexAlertMonitor（@Scheduled 轮询 MedVectorIndexHealthIndicator，D
   多副本共享同一个抑制窗口，一次故障只响一次。**指纹在「至少一个 sink 接收成功」之后才写**（D43，
   见 §7.5）——先写再投会把「可能失败的投递」标成已送达；
 - **失败开放**：去重存储不可达时**照常派发**——因为 Redis 挂掉本身就是需要告警的场景；
-- **恢复通知**：组件恢复会补一条 `INFO`（`storage-recovered` / `rag-index-recovered`），
+- **恢复通知**：组件恢复会补一条 `INFO`（`storage-recovered`），
   避免「还在坏」与「早已恢复」无法区分。
 
 ### 7.4 监控栈（可选）
@@ -687,24 +613,17 @@ docker compose --profile observability up -d
 > 一次正确的部署永久误报；四个后台作业在无事可做时又**刻意保持沉默**，所以「空转的作业」与「死掉的作业」
 > 在这里完全一样。真正的死信开关见 §7.14。
 
-### 7.5 告警投递顺序与探测失败信号（D43）
+### 7.5 告警投递顺序（D43）
 
-告警链路有两处「注释承诺的行为与代码实际行为相反」的缺陷，共同点是**不会让任何测试变红**，
-只会让告警在最需要它的时刻消失。两处都在 D43 收敛：
+`MedAlertNotifier` 原先用 `putIfAbsent` 的返回值同时回答「之前投过吗」与「现在就占位」。
+所有 sink 同时失败时（日志卷满、指标采集器不可达），指纹已经落进 `med:alert:dedupe`，
+该告警在**整个冷却窗口内被静默丢弃**——恰恰是告警最该出现的场景。
 
-| 缺陷 | 现场表现 | 修法与排查方式 |
-|---|---|---|
-| 先写冷却指纹、再投递（P1-5） | `MedAlertNotifier` 原先用 `putIfAbsent` 的返回值同时回答「之前投过吗」与「现在就占位」。所有 sink 同时失败时（日志卷满、指标采集器不可达），指纹已经落进 `med:alert:dedupe`，该告警在**整个冷却窗口内被静默丢弃**——恰恰是告警最该出现的场景 | 判定改为**只读**（`RMapCache#containsKey`，Redisson 在 Lua 里一并判断条目 TTL），指纹只在 `dispatch` 返回「至少一个 sink 接受」**之后**才写。现场排查：如果某个故障持续存在却只在日志里出现过一次，先用 `redis-cli --scan --pattern 'med:alert:dedupe*'` 看指纹是否被提前写入 |
-| `INDEX_PROBE_FAILED` 分支不可达（P1-6） | `AbstractHealthIndicator#health()` 是 `final` 且把异常吞成 `DOWN`，所以「用 `try/catch` 包住 `health()`」在生产路径上永不触发。Redis 全挂时监控只报 `WARNING` 的 `rag-index-degraded`，与「索引可修复」共用同一级别，**关键故障被降级成普通告警** | 把「探测本身失败」做成**显式信号**：`reason=unreachable` 由 `MedVectorIndexHealthIndicator` 自己写入（它包住了 `probe()` 调用），`MedVectorIndexAlertMonitor.isProbeFailure` 读该 `reason` 分流。现场排查：`curl -s localhost:8080/actuator/health \| jq '.components."med-vector-index".details.reason'` —— `unreachable` 按 Redis 故障处理，`index-missing` / `schema-drift` 按索引修复处理 |
-
-对应的 Prometheus 规则：`rag-index-degraded` → `MedQaRagIndexDegraded`（warning），
-`rag-index-probe-failed` → `MedQaRagIndexProbeFailed`（critical）。两者必须是两条规则，
-否则「Redis 全挂」会被合并进「索引漂移」的告警里。
-
-跨组件契约由 `AlertDeliveryContractTest` 守住（真实探针 → 健康组件 → 监控 → 通知器 → sink 整条链），
-断言 Redis 不可达时出来的是 `CRITICAL` 的 `rag-index-probe-failed`、索引只是缺失时仍是 `WARNING`、
-以及「全部 sink 失败 → 指纹未写 → 下一次轮询重新告警」。按项目惯例这条守卫**先被亲眼看过它变红**：
-还原两处缺陷后共 6 个用例失败（3 个测试类）。
+判定现在是**只读**的（`RMapCache#containsKey`，Redisson 在 Lua 里一并判断条目 TTL），
+指纹只在 `dispatch` 返回「至少一个 sink 接受」**之后**才写；投递失败则什么都不留，
+下一次轮询会重新告警。现场排查：如果某个故障持续存在却只在日志里出现过一次，
+先用 `redis-cli --scan --pattern 'med:alert:dedupe*'` 看指纹是否被提前写入。
+这条顺序由 `MedAlertNotifierTest` 守住。
 
 ### 7.6 会话轨迹的持久化契约（D44）
 
@@ -766,9 +685,8 @@ docker compose --profile observability up -d
   **「这个键没配」不等于安全**：把配置项清空或删掉，行为会退回 `EMBED`。代码侧的回落值
   （`EmbeddingModelConfig.SAFE_METADATA_MODE`）同样收敛为 `NONE`，使「没配」fail-safe。
 - 该键**刻意不做成环境变量**：部署方不应该有能力把隔离标签重新塞回向量里。
-- 关掉 `EMBED` **不影响过滤**：标签仍然留在文档的 JSON 值里，RediSearch 仍按
-  `med.rag.vector-store.metadata-fields` 把三个标签索引成 `TAG` 字段，`med.rag.index.expected-tag-fields`
-  仍与之一致（否则 D37 的探针会把重建好的索引误报为 `schema-drift`）。
+- 关掉 `EMBED` **不影响过滤**：标签仍然留在文档元数据里，pgvector 用 JSONPath 谓词
+  （`$.tenant_id` / `$.dept_id` / `$.patient_id`）过滤它们，所以按科室/患者检索的能力一点没少。
 
 运维含义：
 
@@ -1289,7 +1207,7 @@ D47 / D48 / D50 / D52 的四份文档都写着同一句话——**「作业停�
   否则每次重启后的整个 `initial-delay` 都会误报），所以一个不断崩溃重启的 Pod 可以一直让时间戳保持新鲜。
   这是**进程内心跳**的固有边界，由进程层面覆盖：崩溃重启的 Pod 会让 `up` 抖动，
   `MedQaTargetDown` 抓得到。要一条**抗崩溃循环**的死信开关，只能把心跳落到进程之外（外部探针或持久化）。
-- **两个告警监控器（`MedStorageAlertMonitor` / `MedVectorIndexAlertMonitor`）不在范围内**：它们的存活
+- **告警监控器（`MedStorageAlertMonitor`）不在范围内**：它的存活
   问题是个先有鸡还是先有蛋的问题——告警链无法报告自己的生产者已死——只能由 `MedQaTargetDown` 在进程层面
   覆盖。这是**刻意的范围边界**，不是遗漏。
 - **账本自身没有任何开关**：它是「作业没跑」的唯一证据来源，能把它关掉等于一次性关掉所有已注册作业的
@@ -1511,14 +1429,14 @@ GET /api/audit/logs?tenantId=t-1001&deptId=dept-cardio
 
 ```bash
 docker compose logs -f app            # 应用日志
-docker compose logs -f mysql redis-stack
+docker compose logs -f mysql redis-stack pgvector
 ```
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | `app` 反复重启，`/actuator/health` 不通 | MySQL / Redis 未就绪或凭据错误 | 查 `MED_MYSQL_*` / `REDIS_*`，确认 `docker compose ps` 两个依赖 healthy |
-| 启动报向量索引创建失败 | Redis 不是 Stack（缺 RediSearch） | 换成 `redis/redis-stack` 镜像或加载模块 |
-| 启动报维度不匹配 | `MED_EMBEDDING_DIMENSIONS` 与已有索引宽度不一致 | 对齐维度后重建索引（删索引 → 重新入库） |
+| RAG 检索报存储错误 | pgvector 不可达、凭据错误或表不存在 | 查 `MED_PGVECTOR_*`、`docker compose ps pgvector`，用 psql 检查表结构 |
+| 检索报维度不匹配 | `MED_EMBEDDING_DIMENSIONS` 与已有向量列宽度不一致 | 对齐维度后重建设表并重新入库 |
 | 全部请求 401 | `MED_SECURITY_ENABLED=true` 但未配置 API Key | 关闭开关（仅本地）或注入密钥映射 |
 | 请求 403 | 患者跨会话 / 跨科室访问 | 预期行为，检查 `patient_id` / `dept_id` 归属 |
 | 返回 `40900` | 并发写入同一会话，Redisson 锁未获取 | 客户端重试；或调大 `MED_LOCK_WAIT_TIME` |
@@ -1540,6 +1458,9 @@ docker exec med-qa-mysql mysqldump -uroot -p"$MED_MYSQL_ROOT_PASSWORD" \
 
 # Redis 持久化（已在 compose 中开启 AOF：--appendonly yes --save 60 1000）
 docker compose exec redis-stack redis-cli BGSAVE
+
+# pgvector 逻辑备份（向量表可从原始文档重新嵌入，但备份能省掉一次全量重算）
+docker compose exec -T pgvector pg_dump -U med med_vector > med_vector_$(date +%F).sql
 ```
 
 **回滚**
@@ -1625,8 +1546,8 @@ docker compose exec -T mysql mysql -uroot -p"$MED_MYSQL_ROOT_PASSWORD" med_qa < 
 | 删除后该科室问诊「指南不见了」 | 部门级删除会连**共享指南**一起删掉（这是设计） | 重新入库共享指南，或改用按患者删除 |
 | `MED_SECURITY_ENABLED=false` 下所有 `/api/rag/**` 都拒绝 | principal 为空，守卫 fail closed | 本地开发才可关闭安全；见 5.3 |
 
-**为什么按 id 删除被移除**（这是 D42 的核心）：向量库用文档 id 作 Redis key、隔离标签存在 JSON
-值里、RediSearch **不索引 key**，因此「这批 id **且** 属于我的 scope」无法表达成一个过滤表达式；
+**为什么按 id 删除被移除**（这是 D42 的核心）：向量表把文档 id 作为独立列、隔离标签存在
+`metadata` JSON 列里，而过滤语言只作用于该 JSON 列，因此「这批 id **且** 属于我的 scope」无法表达成一个过滤表达式；
 而无 scope 谓词的 `VectorStore#delete(List<String>)` 永远做不成 scope 安全——改动前任何 STAFF Key
 只要猜到一个 documentId，就能物理删除别的科室的向量。所以 `MedDocumentService` 里这个原语被**删除**
 而不是加守卫，并有反射守护测试（`MedDocumentServiceDeleteTest$NoIdBasedDeletion`）钉住「它不存在」。

@@ -77,12 +77,13 @@ flowchart TB
     subgraph AI["Spring AI 1.0.0"]
         CC["ChatClient + QuestionAnswerAdvisor"]
         EM["EmbeddingModel<br/>OpenAI compatible"]
-        VS["RedisVectorStore<br/>RediSearch HNSW / COSINE"]
+        VS["PgVectorStore<br/>pgvector HNSW / COSINE"]
         CM["MessageWindowChatMemory"]
     end
 
     subgraph Store["Storage"]
-        REDIS[("Redis Stack<br/>med:chat:{tenant}:{dept}:{session}<br/>med:doc:* vector index")]
+        REDIS[("Redis<br/>med:chat:{tenant}:{dept}:{session}<br/>cache / locks / rate limiting")]
+        PG[("PostgreSQL + pgvector<br/>med_document_vector")]
         MYSQL[("MySQL 8<br/>ShardingSphere-JDBC<br/>med_message_{0..15}<br/>med_session / med_audit_log")]
     end
 
@@ -99,7 +100,7 @@ flowchart TB
     CC -.streaming SSE.-> LLM
     MEM --> REDIS
     MEM --> MYSQL
-    VS --> REDIS
+    VS --> PG
 ```
 
 **What happens on a request**
@@ -110,7 +111,7 @@ flowchart TB
 2. A consultation turn goes through `ChatClient` plus `QuestionAnswerAdvisor`; the context is
    supplied by `MessageWindowChatMemory`, whose short-term window is persisted through a custom
    `ChatMemoryRepository` into the two-tier store.
-3. RAG performs vector similarity search with three metadata TAG filters
+3. RAG performs vector similarity search with three metadata filters
    (`tenant_id`, `dept_id`, `patient_id`) and **never parses or extracts entities from text**.
 4. MySQL is the source of truth and Redis is a cache window: a failed cache read degrades to a miss
    (falling back to MySQL), while a failed cache write or delete is propagated.
@@ -123,7 +124,7 @@ flowchart TB
 |---|---|---|
 | Base framework | Spring Boot 3.4.5 | Web, IoC, AOP, graceful shutdown |
 | Model calls and streaming | Spring AI 1.0.0 | `ChatClient`, SSE streaming, `EmbeddingModel` |
-| Vector store and RAG | Spring AI `RedisVectorStore` + `QuestionAnswerAdvisor` | HNSW with COSINE similarity, metadata TAG filtering |
+| Vector store and RAG | Spring AI `PgVectorStore` + `QuestionAnswerAdvisor` | PostgreSQL + pgvector, HNSW with COSINE similarity, metadata JSONPath filtering |
 | MySQL sharding | ShardingSphere-JDBC 5.5.2 | Only the `crc32(session_id) % 16` algorithm plugin is ours; routing belongs to the framework |
 | Distributed lock and rate limiting | Redisson 3.45.1 (`RLock` / `RRateLimiter`) | Session lock with watchdog renewal, annotation-driven rate limiting |
 | ORM and migrations | MyBatis 3.0.4 + Flyway | Data access and versioned DDL (V1 to V3) |
@@ -221,24 +222,24 @@ Department-level documents use the reserved `patient_id` value `__shared__`; a p
 with `patient_id IN [patient, __shared__]`, while tenant and department are equality conditions
 combined with AND.
 
-#### Identifier escaping (D36)
+#### Metadata filter values (D36)
 
-RediSearch's `TAG` query grammar reserves a set of characters (`-`, `.`, `:` and others), and the
-official `RedisFilterExpressionConverter` writes the values it receives into the query **verbatim**.
-`MedRetrievalFilters` therefore passes every tag value through `escapeTagValue`: reserved characters
-get a backslash, so `patient-1` becomes `patient\-1`.
+pgvector metadata filtering is a JSONPath predicate produced by the official
+`PgVectorFilterExpressionConverter` (`$.tenant_id == "..."`) and spliced by `PgVectorStore` into
+`metadata::jsonb @@ '...'::jsonpath`. Hyphens and dots carry no special meaning inside a JSONPath
+string, so `MedRetrievalFilters` passes values **verbatim** and applies no backslash escaping:
+escaping would compare against a different literal than the stored identifier and silently drop
+documents.
 
-This is not optional. D36 measured two symptoms against a real Redis Stack:
-
-| Case | Result without escaping |
+| Case | Handling |
 |---|---|
-| Equality filter `tenant_id == tenant-rag-a` | Redis rejects the query: `Syntax error at offset 24 near a`, so every retrieval in that department fails |
-| `IN` filter `patient_id IN [patient-rag-1, __shared__]` | **No error at all**, but only `__shared__` comes back: the patient's own record is silently dropped and the answer rests on department guidelines alone |
+| Equality filter `tenant_id == tenant-rag-a` | Written verbatim; PostgreSQL compares JSON strings for equality |
+| `IN` filter `patient_id IN [patient-rag-1, __shared__]` | Expanded into an equality disjunction, both values kept |
 
-Escaping applies to the **query** only. The metadata written into the index keeps the raw identifier,
-and the `MedRetrievalFilters.matches` fallback check still compares raw values — the escaping lives
-exactly at the query-syntax boundary. An identifier made of letters, digits and `_` escapes to
-itself, so the common case produces a byte-identical query.
+`'`, `"` and `\` are the boundary of that pipeline: the official store concatenates the predicate
+into a SQL string literal, so a single quote would end the SQL and a double quote would end the
+JSONPath literal. `MedDocumentScope.requireTag` therefore rejects them when the scope is created,
+instead of letting a query silently match nothing (or run different SQL).
 
 #### Where a streaming consultation gets its identity (D41)
 
@@ -298,7 +299,7 @@ JSON — P0-3 of the 2026-09-25 review.
 | Change | Why |
 |---|---|
 | The body's tenant/dept/patient are demoted from authority to claims | Letting the request body decide who sees what is what caused P0-3; the scope can now only come from the authenticated identity |
-| Deletion no longer accepts `ids` | The store keys documents by id, the isolation tags live inside the JSON value and RediSearch does not index the key, so "these ids **and** my scope" cannot be expressed as one filter — and a scope-less `VectorStore#delete(List)` can never be made safe. The primitive was removed rather than guarded |
+| Deletion no longer accepts `ids` | The filter language addresses the metadata JSON only and the id is a separate column, so "these ids **and** my scope" cannot be expressed as one filter — and a scope-less `VectorStore#delete(List)` can never be made safe. The primitive was removed rather than guarded |
 | A department-wide delete must set `confirmDepartmentWide=true` | A department scope takes the department's shared guidelines with it, after which every consultation there answers from a corpus without its protocols. A destructive action has to be confirmed (the same two-switch idea as D38) |
 | The controller re-checks the staff role itself | `MED_SECURITY_DEPT_SCOPE_ENABLED=false` removes the `@RequireDept` interceptor while leaving authentication intact; the extra check makes the surface fail closed on its own |
 
@@ -380,9 +381,9 @@ so "this key is not configured" is not the same thing as safe.
 
 D45 turns the rule into a code fact:
 
-- `metadata-mode: NONE` embeds the document text alone; the tags stay in the JSON value. RediSearch
-  still indexes all three as `TAG` fields per `med.rag.vector-store.metadata-fields`, so
-  **department/patient filtering loses nothing** — only the text that reaches the vector changes.
+- `metadata-mode: NONE` embeds the document text alone; the tags stay in the document metadata.
+  pgvector filters them with JSONPath predicates, so **department/patient filtering loses
+  nothing** — only the text that reaches the vector changes.
 - **Deliberately not an environment variable**: a deployment must not be able to switch the
   isolation tags back into the vector.
 - `EmbeddingModelConfig.SAFE_METADATA_MODE = NONE`, the fallback when the property is absent
@@ -394,9 +395,8 @@ value through Spring Boot's own `YamlPropertySourceLoader` and `Binder` (overlay
 so no profile can bring `EMBED` back) and asserts that
 
 1. the effective value is `NONE` and equals the code's fallback constant;
-2. `med.rag.vector-store.metadata-fields` still declares the three `TAG` fields and
-   `med.rag.index.expected-tag-fields` still matches them (otherwise the D37 probe would report a
-   freshly rebuilt index as drifted);
+2. all three isolation tags still appear in the filter predicate (`$.tenant_id`, `$.dept_id`,
+   `$.patient_id`), so disabling `EMBED` cannot silently widen retrieval;
 3. **the difference is demonstrated against the real Spring AI formatter**: the same `Document`
    yields an embedded text with no tags at all under `NONE` and with all three under `EMBED`, so
    "why this setting matters" no longer rests on a comment;
@@ -910,7 +910,7 @@ Other engineering trade-offs:
 - **A job that is switched off publishes no series at all**, so the rules select nothing and never fire:
   **"deliberately disabled" is an operator decision and must not be paged.**
 - **The ledger has no switch of its own**: it is the only evidence that a job did not run.
-- **The two alert monitors (`MedStorageAlertMonitor` / `MedVectorIndexAlertMonitor`) are out of scope.** Their
+- **The alert monitor (`MedStorageAlertMonitor`) is out of scope.** Its
   liveness is a chicken-and-egg problem -- the alert chain cannot report that its own producer died -- and the
   process-level `MedQaTargetDown` rule covers it. That boundary is documented rather than left to a reader.
 - **A pod that restarts more often than the threshold is invisible here.** That is inherent to an in-process
@@ -1117,11 +1117,11 @@ requires, the new guards were **watched to go red**.
 | `MED_AUDIT_LOG_RETENTION_BATCH_SIZE` / `MED_AUDIT_LOG_RETENTION_MAX_BATCHES` | `500` / `5` | Rows per delete statement and statements per run |
 | `MED_AUDIT_LOG_RETENTION_CHECK_INTERVAL` / `MED_AUDIT_LOG_RETENTION_INITIAL_DELAY` | `24h` / `15m` | Trim period and startup grace period |
 | `MED_AUDIT_DEFAULT_PAGE_SIZE` / `MED_AUDIT_MAX_PAGE_SIZE` | `20` / `100` | Paging of the audit review endpoint: the page size applied when a request omits `size`, and the ceiling on a requested one — over the ceiling is a 400, not an unbounded scan (see D56) |
-| `MED_RAG_INDEX_NAME` / `MED_RAG_KEY_PREFIX` | `med-doc-index` / `med:doc:` | Vector index |
+| `MED_PGVECTOR_URL` / `MED_PGVECTOR_USERNAME` / `MED_PGVECTOR_PASSWORD` | `jdbc:postgresql://localhost:5433/med_vector` / `med` / `med` | RAG vector store connection (the pool is owned by `MedPgVectorJdbc`, **not** a DataSource bean) |
+| `MED_PGVECTOR_TABLE` / `MED_PGVECTOR_SCHEMA` | `med_document_vector` / `public` | Vector table and schema (must be valid SQL identifiers) |
+| `MED_PGVECTOR_POOL_SIZE` / `MED_PGVECTOR_CONNECTION_TIMEOUT_MS` / `MED_PGVECTOR_INITIALIZE_SCHEMA` | `4` / `3000` / `true` | Pool size, connection timeout and schema initialization |
 | `MED_RAG_TOP_K` / `MED_RAG_MAX_TOP_K` / `MED_RAG_SIMILARITY_THRESHOLD` | `4` / `50` / `0.0` | Retrieval parameters |
 | `MED_RAG_INGEST_BATCH_SIZE` / `MED_RAG_INGEST_MAX_DOCUMENTS` | `25` / `500` | Ingestion limits |
-| `MED_RAG_INDEX_ENABLED` | `true` | Vector-index health probe switch (a non-Redis-Stack deployment must set `false`) |
-| `MED_RAG_INDEX_CHECK_INTERVAL` / `MED_RAG_INDEX_INITIAL_DELAY` | `5m` / `1m` | Index probe period and startup grace period |
 | `MED_ALERT_ENABLED` | `true` | Master switch of the alert chain (no alert bean exists when `false`) |
 | `MED_ALERT_CHECK_INTERVAL` / `MED_ALERT_INITIAL_DELAY` | `60s` / `30s` | Storage probe period and startup grace period |
 | `MED_ALERT_COOLDOWN` | `10m` | Suppression window per `code:component` fingerprint (`0` disables deduplication) |
@@ -1158,7 +1158,7 @@ open http://localhost:8080/swagger-ui.html
 # The bundled Maven Wrapper means no Maven installation is required; JDK 17 or newer.
 ./mvnw clean verify          # compile, full unit suite, JaCoCo coverage
 
-# Start only Redis Stack (cache and vector index) and use a local MySQL
+# Start only Redis (cache/locks) and pgvector (vector store) and use a local MySQL
 docker compose up -d redis-stack
 
 # Run the application
@@ -1190,8 +1190,8 @@ curl -N -X POST http://localhost:8080/api/chat/stream \
 |---|---|
 | Unit tests | JUnit 5 and Mockito; every external dependency is mocked or replaced by H2, so `mvn test` is offline and green |
 | Build contract tests | Parse `pom.xml`, `Dockerfile`, `docker-compose.yml` and `.github/workflows/*.yml` and assert the key contracts |
-| Cross-component contract tests | Assert that the components are really wired to each other, not merely that each works alone: `ApplicationProfileContractTest` binds the effective configuration value across profiles (D40), `StreamingIdentityContractTest` runs the real API key to principal to controller to service to guards chain (D41), `RagAdminAuthorizationContractTest` runs that same chain again over `/api/rag/**` (D42), `AlertDeliveryContractTest` runs the real probe to health indicator to alert monitor to notifier to sink chain (D43), and `EmbeddingMetadataContractTest` binds the effective `metadata-mode` and demonstrates with the real Spring AI formatter whether the tags enter the vector (D45), and `ChatSessionMapperRetentionShardingTest` verifies against the real DDL that the archiving statement carries the staleness predicate itself (D47), and `SessionArchiveMapperShardingTest` verifies the cold archive's candidate query, its idempotent copy and a byte-exact BLOB round trip against the real DDL (D48), and `SessionPurgeMapperShardingTest` verifies that all four purge predicates are load-bearing, that `markPurged` is a compare-and-set, and that the delete removes one session's rows from one shard without touching the cold tables (D50). The 2026-09-25 review traced "1389 green tests missed three P0 defects" to the absence of exactly this layer |
-| Integration tests | `src/test/java/com/med/qa/integration`: Testcontainers boots a real MySQL and Redis Stack to exercise the storage and lock chain (D30) and the RAG tag-filtered retrieval chain (D36) |
+| Cross-component contract tests | Assert that the components are really wired to each other, not merely that each works alone: `ApplicationProfileContractTest` binds the effective configuration value across profiles (D40), `StreamingIdentityContractTest` runs the real API key to principal to controller to service to guards chain (D41), `RagAdminAuthorizationContractTest` runs that same chain again over `/api/rag/**` (D42), and `EmbeddingMetadataContractTest` binds the effective `metadata-mode` and demonstrates with the real Spring AI formatter whether the tags enter the vector (D45), and `ChatSessionMapperRetentionShardingTest` verifies against the real DDL that the archiving statement carries the staleness predicate itself (D47), and `SessionArchiveMapperShardingTest` verifies the cold archive's candidate query, its idempotent copy and a byte-exact BLOB round trip against the real DDL (D48), and `SessionPurgeMapperShardingTest` verifies that all four purge predicates are load-bearing, that `markPurged` is a compare-and-set, and that the delete removes one session's rows from one shard without touching the cold tables (D50). The 2026-09-25 review traced "1389 green tests missed three P0 defects" to the absence of exactly this layer |
+| Integration tests | `src/test/java/com/med/qa/integration`: Testcontainers boots a real MySQL and Redis Stack to exercise the storage and lock chain (D30), and a real PostgreSQL + pgvector for the RAG tag-filtered retrieval chain (D36) and the retrieval-quality baseline (D39) |
 | Integration skip switch | Without Docker the class is disabled by default (a local convenience); once Docker is declared mandatory the same condition becomes a hard failure, see below |
 | Coverage | JaCoCo is bound to `verify`; the report lands in `target/site/jacoco/index.html` |
 | Coverage gate | The `jacoco-coverage-gate` execution (bound to `verify`, `haltOnFailure`) enforces instructions at 90 percent or more, branches at 80 percent or more and lines at 90 percent or more, with the floors declared as `jacoco.min.*` properties; falling below fails the build so CI cannot merge it |
@@ -1231,125 +1231,27 @@ integration stage exists, exports the mandatory switch, narrows `-Dtest` while e
 `failIfNoSpecifiedTests` and `failIfNoTests`, keeps the image layer cache key in step with the image
 coordinates, and leaves no `continue-on-error` escape hatch anywhere in the workflow.
 
-### Real-middleware verification of RAG tag retrieval (D36)
+### Real-middleware verification of RAG retrieval (D36)
 
-`MedRagRetrievalIntegrationTest` boots a real Redis Stack with Testcontainers and wires the whole RAG
-chain onto it: the official `RedisVectorStore` built by `VectorStoreConfig.buildVectorStore`, the
-index its `FT.CREATE` creates, the JSON documents written into Redis, the `TAG` filters translated by
-the official store, and the official `QuestionAnswerAdvisor` assembled by `MedRagAdvisorFactory`. The
-assertions cover department/patient tag filtering, tenant isolation, cross-department isolation, the
-rule that a department-wide query returns guidelines and never a chart, that `QuestionAnswerAdvisor`
-injects only in-scope evidence into the prompt, and the boundary of `deleteByScope`.
+`MedRagRetrievalIntegrationTest` boots a real PostgreSQL + pgvector with Testcontainers and wires the
+whole RAG chain onto it: the official `PgVectorStore` built by
+`VectorStoreConfig.buildVectorStore`, the vector table and HNSW index it creates, the document rows
+written into PostgreSQL, the JSONPath filters translated by the official store, and the official
+`QuestionAnswerAdvisor` assembled by `MedRagAdvisorFactory`. The assertions cover
+department/patient metadata filtering, tenant isolation, cross-department isolation, the rule that a
+department-wide query returns guidelines and never a chart, that `QuestionAnswerAdvisor` injects only
+in-scope evidence into the prompt, and the boundary of `deleteByScope`.
 
 The one collaborator replaced by a double is the embedding gateway
 (`DeterministicEmbeddingModel`): the real `EmbeddingModel` is an HTTP client for an external model
 API, which a test can neither authenticate nor make reproducible. The double performs the single
 transformation the gateway performs - text to vector. Similarity scoring, Top-K selection, ranking
-and filter evaluation all still happen inside Redis Stack, so the retrieval behaviour itself remains
+and filter evaluation all still happen inside PostgreSQL, so the retrieval behaviour itself remains
 genuinely verified.
 
-The suite found the tag-escaping defect above on the day it landed: its identifiers contain hyphens
-(`dept-cardio`, `patient-rag-1`), whereas every earlier offline test used identifiers such as `hosp1`
-and `p9001`, which happen to avoid RediSearch's reserved characters entirely.
-
-### Vector-index health and schema-drift detection (D37)
-
-D36 proved the RAG chain **can** work against a real Redis Stack. Nothing answered the next question:
-is it **still** working? `MedStorageHealthIndicator` only answers "is Redis reachable", and that is not
-the same question — the gap between the two is exactly where the retrieval layer fails without
-raising anything:
-
-| Situation | Symptom | What the clinician sees |
-|---|---|---|
-| The index is absent (dropped by hand, or `FT.CREATE` never succeeded because the instance is not a Redis Stack build) | HTTP 200, nothing retrieved | An answer assembled from the model's own knowledge |
-| The index exists but its TAG schema drifted from the configuration (a field was renamed or added after the index was created) | HTTP 200, the filter expression matches no document | The same |
-
-Neither throws, so no connectivity probe can ever notice them. `MedVectorIndexProbe` reads the
-index's **existence, document count, scanned prefixes and TAG fields** through the official Jedis
-`FT.LIST` / `FT.INFO` commands — metadata only, no vector or search computation — and
-`MedVectorIndexHealthIndicator` turns it into an explicit health component:
-
-| `reason` | Raised when |
-|---|---|
-| `index-missing` | `FT.LIST` does not report the index |
-| `schema-drift` | the index exists but does not declare one of `med.rag.index.expected-tag-fields` |
-| `unreachable` | the probe itself threw, so no verdict could be reached |
-
-`MedVectorIndexAlertMonitor` pushes the transitions through the existing `MedAlertNotifier` chain:
-degradation as `WARNING` (consultations still work, only the evidence shrinks — it must not page),
-recovery as `INFO`, a throwing probe as `CRITICAL`. The Prometheus rule `MedQaRagIndexDegraded`
-consumes `med_qa_alert_total{code="rag-index-degraded"}`.
-
-> `med.rag.index.expected-tag-fields` must stay in step with the `TAG` entries of
-> `med.rag.vector-store.metadata-fields` — the probe can only detect the drift it is told to look for.
-> A deployment running the cache on a plain Redis build must set `MED_RAG_INDEX_ENABLED=false`: on such
-> a deployment the RAG layer genuinely cannot work, and the probe would honestly report the pod as
-> unhealthy.
-
-`MedVectorIndexProbeIntegrationTest` verifies against a real Redis Stack that the probe reads back the
-very index the official `RedisVectorStore` created (TAG fields, prefix, and a document count that
-tracks ingestion), and that dropping the index with `FT.DROPINDEX` flips the verdict to
-`index-missing` instead of raising. There is a second reason that suite exists: `FT.INFO`'s nested
-structures come back from Jedis 5.x as **flat alternating lists**, not maps, so a hand-written offline
-reply cannot prove the decoder matches the real client — and if the two ever diverge, every index reads
-as "zero TAG fields", which is indistinguishable from the drift the probe is meant to catch.
-
-### Controlled index rebuild (D38)
-
-D37 makes a broken index **visible**. It does not make it **repairable**. Both failures it detects —
-the index is absent, or its TAG schema drifted — have the same repair: drop the index and recreate it
-from the current configuration. Until this iteration that meant an operator typing `FT.DROPINDEX` into
-a production Redis by hand, with no mutual exclusion (two operators, or an operator and a cron job,
-both dropping), no check that the new index actually works, and no record of who did it.
-
-`MedVectorIndexRebuilder` turns that into an operation with a mutex, a verification step and a report,
-and it reuses the official components rather than re-implementing anything:
-
-| Step | Component reused |
-|---|---|
-| Mutual exclusion | Redisson `RLock`, key `med:lock:rag:index:rebuild:{index}` (a namespace of its own, distinct from the `med:lock:chat:` session lock) |
-| Dropping the index | the official Jedis `FT.DROPINDEX` / `FT.DROPINDEX … DD` |
-| Recreating the schema | `RedisVectorStore#afterPropertiesSet()` — the official lifecycle hook, which issues `FT.CREATE` from `med.rag.vector-store.*`; there is no hand-written `FT.CREATE` anywhere in this project |
-| Writing the corpus back | `MedDocumentService.ingestAll`, i.e. the ordinary ingestion path, so embedding and tagging are identical |
-| Acceptance | `MedVectorIndexProbe` — success is the same "can it still answer a scoped query" test `/actuator/health` uses |
-
-Two modes, and the safe one is the default:
-
-| Mode | Action | Purpose |
-|---|---|---|
-| `INDEX_ONLY` (default) | `FT.DROPINDEX`, documents **kept** | Repairing schema drift. RediSearch re-indexes every existing JSON document under the prefix when the index is recreated, so **not a single document is lost and not a single embedding call is made** |
-| `DROP_AND_REINGEST` | `FT.DROPINDEX … DD`, documents deleted, then a caller-supplied corpus is written back | A corrupted or superseded corpus. **Destructive**, so it needs two switches: the request must ask for the mode explicitly, and the deployment must set `MED_RAG_INDEX_REBUILD_ALLOW_DELETE=true` |
-
-The rebuild is **off by default** (`MED_RAG_INDEX_REBUILD_ENABLED` defaults to `false`) — the opposite
-of every other RAG switch here. It is the only code path in the service that can drop a search index
-and the only one that can delete indexed documents, so a misconfigured deployment should have no such
-path at all rather than a guarded one. `allow-document-deletion` is a **second, independent key**:
-enabling the rebuild is the routine repair of a drifted index, authorising the deletion of the whole
-corpus is not, and whoever can trigger a rebuild must not acquire the second permission through the
-first.
-
-The outcome comes back as a `MedIndexRebuildReport` (`outcome` is one of `completed`,
-`verification-failed`, `failed`, `skipped-lock-held` or `refused`, carrying `documentsBefore →
-documentsAfter`, documents written back, batches and duration) and is pushed through the existing
-`MedAlertNotifier` chain: `INFO` on success, `WARNING` when it was skipped or refused, `CRITICAL` on
-failure — a failed rebuild can leave the index gone or empty, which is worse than the drift it was
-repairing, so that rule pages. The Prometheus rule `MedQaRagIndexRebuildFailed` consumes
-`med_qa_alert_total{code="rag-index-rebuild-failed"}`. Every stage and every batch publishes a
-`MedIndexRebuildProgress` snapshot (`currentProgress()`) carrying counts and stage names only, so it
-is safe to log.
-
-> The rebuild is deliberately **not exposed over HTTP**: writing the corpus back needs the corpus, and
-> the corpus does not live in this service's database — the documents exist only in the vector index,
-> which is the very thing being dropped. How to trigger it is the caller's decision and an endpoint
-> belongs to a later iteration; that also avoids widening the attack surface of `RagAdminController`
-> before its authorisation boundary is repaired.
-
-`MedIndexRebuildIntegrationTest` verifies against a real Redis Stack the half a mock cannot prove:
-after `FT.DROPINDEX` (without `DD`) an `INDEX_ONLY` rebuild leaves the documents in Redis, `FT.CREATE`
-re-indexes all of them, and tag-scoped retrieval answers the same query again; after
-`DROP_AND_REINGEST` the old document keys are really gone and the new corpus is retrievable; and while
-another Redisson client holds the mutex the rebuild returns `skipped-lock-held` without changing a
-single byte of the index.
+Hyphenated identifiers (`dept-cardio`, `patient-rag-1`) are deliberate: they once triggered a silent
+document-loss defect in RediSearch's TAG syntax and now prove that JSONPath compares raw values
+without escaping.
 
 ### Retrieval-quality regression baseline (D39)
 
@@ -1361,7 +1263,7 @@ the configured TAG schema; the answers simply rest on less evidence, or on evide
 
 D39 turns that into an assertion CI can fail on: a **frozen golden question set**
 (`src/test/resources/rag/retrieval-baseline.json`) plus a **frozen corpus** (the fixture inside
-`MedRetrievalBaselineIntegrationTest`), evaluated end to end against a real Redis Stack. One case below
+`MedRetrievalBaselineIntegrationTest`), evaluated end to end against a real PostgreSQL + pgvector. One case below
 its expectations fails the build.
 
 Each case asserts up to three things, one per silent failure mode:
@@ -1387,7 +1289,7 @@ The pieces, all of them measuring rather than retrieving:
 | `MedRetrievalBaselineCaseResult` / `MedRetrievalBaselineReport` | Recall, first-hit rank, mean reciprocal rank, leaked identifiers and a failure summary |
 
 > Similarity, Top-K, ranking and filter evaluation still happen entirely inside Redis, performed by the
-> official `RedisVectorStore`; the evaluator compares **document identifiers only** and never reads
+> official `PgVectorStore`; the evaluator compares **document identifiers only** and never reads
 > document text, scores or an ordering of its own. A retrieval that *fails* — the embedding gateway is
 > down, Redis errors, a document outside the requested scope comes back — propagates instead of being
 > recorded as "zero recall", because an outage and a quality regression are not the same thing.
@@ -1435,35 +1337,18 @@ MedStorageAlertMonitor  (scheduled poll of the existing MedStorageHealthIndicato
 - **Recovery notices**: a component that answers again raises an `INFO` alert, so an engineer joining
   mid-incident can tell "still broken" from "fixed twenty minutes ago".
 
-#### Delivery order and the probe-failure signal (D43)
+#### Delivery order (D43)
 
-Two spots on this chain had a comment promising one behaviour while the code did the opposite. Neither
-made a test fail; both made an alert disappear at the moment it mattered most.
+`MedAlertNotifier` used the return value of `putIfAbsent` to answer both "was it delivered before?"
+and "claim it now". When every sink failed at once (a full log volume, an unreachable metrics
+collector) the fingerprint was already in `med:alert:dedupe`, so the alert was **silently discarded
+for the whole cooldown window** — exactly the situation in which it matters most.
 
-| Defect | What an operator saw | Fix |
-|---|---|---|
-| The cooldown fingerprint was written before the delivery (P1-5) | `MedAlertNotifier` used the return value of `putIfAbsent` to answer both "was it delivered before?" and "claim it now". When every sink failed at once (a full log volume, an unreachable metrics collector) the fingerprint was already in `med:alert:dedupe`, so the alert was **silently discarded for the whole cooldown window** — exactly the situation in which it matters most | The check is now a **read** (`RMapCache#containsKey`; Redisson evaluates the entry TTL inside its Lua script), and the fingerprint is written only **after** `dispatch` reports that at least one sink accepted the alert. A failed delivery leaves nothing behind, so the next poll raises the alert again |
-| The `INDEX_PROBE_FAILED` branch was unreachable (P1-6) | `AbstractHealthIndicator#health()` is `final` and swallows the exception into a plain `DOWN`, so wrapping `health()` in a `try`/`catch` never fires on the production path. With Redis completely down the monitor only raised the `WARNING` `rag-index-degraded`, the same severity as a repairable index | "The probe itself failed" is now an **explicit signal**: the health detail `reason=unreachable` is written by `MedVectorIndexHealthIndicator` itself (it wraps its own `probe()` call), and `MedVectorIndexAlertMonitor.isProbeFailure` reads that reason to choose the severity — `unreachable` becomes `CRITICAL`, while `index-missing` and `schema-drift` stay `WARNING` |
-
-Both are the "component written but never wired into the call chain, or a comment contradicting the
-behaviour" class the review named, not a constant to flip: recording before delivering marks a delivery
-that may still fail, and detecting a probe failure by exception is simply unreachable behind Actuator's
-`final` method.
-
-The split also brings its own rule: `rag-index-probe-failed` is consumed by `MedQaRagIndexProbeFailed`
-(`critical`). A reachable `CRITICAL` alert with no rule on it would only land in the log and the metric,
-which is half a fix — the point of `CRITICAL` is that it pages. It has to stay a separate rule from
-`MedQaRagIndexDegraded` (`warning`), otherwise a total Redis outage gets merged into a schema drift.
-
-The cross-component contract is guarded by `AlertDeliveryContractTest`: a real `MedVectorIndexProbe`
-(with the Jedis client told to fail), a real `MedVectorIndexHealthIndicator`, a real
-`MedVectorIndexAlertMonitor`, a real `MedAlertNotifier` and a real sink, asserting that an unreachable
-Redis produces the `CRITICAL` `rag-index-probe-failed`, that a merely absent index stays a `WARNING`,
-and that "every sink failed" leaves no fingerprint so the next poll raises the alert again. A
-single-component test cannot see either defect — `MedVectorIndexAlertMonitorTest` hands the monitor a
-**hand-written** `Health`, so it asserts the classifier but never that the real indicator *produces*
-the classified shape. Following the project convention, the guards were **seen to fail**: restoring
-both defects turned 6 cases red across 3 test classes.
+The check is now a **read** (`RMapCache#containsKey`; Redisson evaluates the entry TTL inside its Lua
+script), and the fingerprint is written only **after** `dispatch` reports that at least one sink
+accepted the alert. A failed delivery leaves nothing behind, so the next poll raises the alert again.
+`MedAlertNotifierTest` guards that order: recording before delivering would mark a delivery that may
+still fail as done.
 
 An optional monitoring stack sits behind the `observability` Compose profile and is not started by a
 plain `docker compose up -d`:
@@ -1511,7 +1396,7 @@ Custom meters: `med_qa_alert_total{severity,code,component}` (counter) and
 | Workflow | Trigger | Action |
 |---|---|---|
 | `ci.yml`, `verify` job | Push or pull request to `main` | Temurin JDK 17 with Maven caching, then `./mvnw verify`, then uploads the JaCoCo and Surefire reports |
-| `ci.yml`, `integration` job | Push or pull request to `main` | Temurin JDK 17 with a middleware image layer cache, then `com.med.qa.integration.*IntegrationTest` only - against a real MySQL 8.0 and Redis Stack - under `MED_TEST_INTEGRATION_REQUIRED=true`; any failure blocks the change |
+| `ci.yml`, `integration` job | Push or pull request to `main` | Temurin JDK 17 with a middleware image layer cache, then `com.med.qa.integration.*IntegrationTest` only - against a real MySQL 8.0, Redis Stack and pgvector - under `MED_TEST_INTEGRATION_REQUIRED=true`; any failure blocks the change |
 | `docker-publish.yml` | Push of a `v*` tag or manual `workflow_dispatch` | Multi-stage build inside the container, login to GHCR, push `ghcr.io/xxinjie21/springai-med-qa` |
 
 The integration stage uses three independent locks against the silent skip: (1) the environment
@@ -1534,15 +1419,10 @@ alerting, troubleshooting, backup and rollback, security hardening) is
 then asserts the OCI labels, the non-root user, the layered layout and the launcher entrypoint. It
 exits cleanly with code 2 when no Docker daemon is available, so it never blocks a pipeline.
 
-**Health components**: besides MySQL and Redis reachability, `/actuator/health` carries
-`med-vector-index` (D37) — index existence and TAG field consistency. Its `reason` is one of
-`index-missing`, `schema-drift` or `unreachable`; a deployment without Redis Stack removes the
-component with `MED_RAG_INDEX_ENABLED=false`.
-
-**Index rebuild**: `MedVectorIndexRebuilder` is only wired when
-`MED_RAG_INDEX_REBUILD_ENABLED=true` (off by default). The `INDEX_ONLY` mode drops the index but keeps
-its documents and is the recommended repair for schema drift; `DROP_AND_REINGEST` deletes the indexed
-documents and additionally requires `MED_RAG_INDEX_REBUILD_ALLOW_DELETE=true`.
+**Vector store**: RAG uses PostgreSQL + pgvector (`med.rag.pgvector.*`). The connection pool is owned
+by `MedPgVectorJdbc` and is **not a DataSource bean**, so the MySQL / ShardingSphere chain is
+unaffected; the vector table and its HNSW index are created lazily by the official `PgVectorStore`
+on first retrieval, so a missing PostgreSQL cannot break context startup.
 
 ---
 
