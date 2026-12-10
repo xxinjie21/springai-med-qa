@@ -168,14 +168,12 @@ class DeploymentDocumentationTest {
     @Test
     @DisplayName("the handbook documents the alert delivery order")
     void alertDeliveryOrderIsDocumented() {
-        // An alert is recorded only after it was delivered, so a totally failed delivery is retried
-        // instead of being swallowed for the cooldown window.
+        // 告警只有在真正投递之后才被记录，因此完全失败的投递会被重试，而不是在整个冷却窗口里被吞掉。
         assertThat(handbook).contains("7.5");
         assertThat(handbook).contains("putIfAbsent");
         assertThat(handbook).contains("containsKey");
         assertThat(handbook).contains("MedAlertNotifierTest");
-        // The triage command has to be in the handbook: an on-call engineer needs the read, not a
-        // description of the read.
+        // 排查命令必须写进手册：值班工程师要的是那条读取命令，而不是对它的描述。
         assertThat(handbook).contains("med:alert:dedupe");
     }
 
@@ -207,7 +205,7 @@ class DeploymentDocumentationTest {
         assertThat(handbook).contains("EmbeddingMetadataContractTest");
         assertThat(handbook).contains("excludedEmbedMetadataKeys");
         assertThat(handbook).contains("BOOT-INF/classes/application.yml");
-        // Turning EMBED off must never be described as costing the metadata filter.
+        // 关掉 EMBED 绝不能被描述成损失了元数据过滤能力。
         assertThat(handbook).contains("$.tenant_id");
     }
 

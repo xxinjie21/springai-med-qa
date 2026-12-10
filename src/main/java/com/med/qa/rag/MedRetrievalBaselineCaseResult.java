@@ -12,10 +12,8 @@ import java.util.Set;
  * returned.
  *
  * <h2>What is measured</h2>
- * <p>Only the identifiers of the returned documents are used. No score, no distance and no text is
- * inspected, because the retrieval's ranking is produced by the official {@code PgVectorStore}
- * and is not something this project re-derives. From the ordered identifier list the result computes
- * four numbers an operator can act on:</p>
+ * <p>只使用返回文档的标识符。不检查分数、距离或文本，因为检索排序由官方 {@code PgVectorStore}
+ * 产生，不是本项目重新推导的东西。结果从有序标识符列表计算四个运维可行动的数值：</p>
  * <ul>
  *   <li>{@link #recall()} — fraction of the expected documents that came back;</li>
  *   <li>{@link #firstHitRank()} — 1-based rank of the first expected document, {@code 0} when none

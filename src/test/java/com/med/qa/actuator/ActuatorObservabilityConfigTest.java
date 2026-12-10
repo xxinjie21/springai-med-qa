@@ -25,7 +25,7 @@ class ActuatorObservabilityConfigTest {
 
     private final ActuatorObservabilityConfig config = new ActuatorObservabilityConfig();
 
-    /** Context slice over the configuration under test. */
+    /** 被测配置的上下文切片。 */
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(ActuatorObservabilityConfig.class);
 
@@ -65,8 +65,7 @@ class ActuatorObservabilityConfigTest {
     @Test
     @DisplayName("boundary: the storage probe stays absent in a slice without a Redis factory or a DataSource")
     void storageProbeStaysAbsentWithoutTheStores() {
-        // The runner supplies neither, which is exactly the offline-slice situation. The context must
-        // still refresh and keep the middleware-free contributions.
+        // 运行器什么都不提供，正是离线切片的情形。上下文必须照常刷新，并保留不依赖中间件的贡献项。
         runner.run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context).doesNotHaveBean(MedStorageHealthIndicator.class);

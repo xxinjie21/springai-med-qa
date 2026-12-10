@@ -18,10 +18,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * Drives the consultation retention sweep on a fixed delay and pushes what it did into the existing
  * alert chain.
  *
- * <p>Split from {@link MedSessionRetentionService} so the sweep itself stays a plain, synchronously
- * testable operation: nothing in this class decides <em>what</em> to archive, only <em>when</em> to
- * look and whom to tell. The same split is used by {@code MedStorageAlertMonitor}, which polls and
- * reports while the work lives elsewhere.</p>
+ * <p>拆分自 {@link MedSessionRetentionService}，让清扫本身保持成一个普通、可同步测试的操作：
+ * 这个类只决定 <em>何时</em> 看、<em>通知谁</em>，不决定 <em>归档什么</em>。{@code MedStorageAlertMonitor}
+ * 也采用同样的拆分：它负责轮询上报，实际工作放在别处。</p>
  *
  * <h2>Why the delay is a fixed delay, not a rate</h2>
  * <p>A sweep holds the cluster mutex for as long as it takes to walk its batches. A fixed rate would

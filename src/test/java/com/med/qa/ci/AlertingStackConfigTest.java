@@ -306,10 +306,9 @@ class AlertingStackConfigTest {
     @Test
     @DisplayName("the D47 retention rule selects the code the scheduler actually exports")
     void retentionRuleMatchesTheExportedCode() throws IOException {
-        // Same two-literals trap as the storage rules: the code string in the rule and the constant the
-        // scheduler raises are declared in different files and must agree. A drifted one leaves a rule
-        // that parses, scrapes and never fires - and the failure it exists for (a retention job that
-        // stopped running) looks exactly like a hospital with no abandoned sessions.
+        // 与存储规则相同的「两处字面量」陷阱：规则里的 code 字符串与调度器抛出的常量分处两个文件，
+        // 必须一致。漂移的规则照样能解析、能抓取，就是永远不触发——而它存在的意义（保留作业停摆）
+        // 恰好与「医院没有废弃会话」长得一模一样。
         assertThat(read("src/main/java/com/med/qa/service/MedSessionRetentionScheduler.java"))
                 .contains("session-retention-failed");
         assertThat(read(ALERT_RULES)).contains("code=\"session-retention-failed\"");

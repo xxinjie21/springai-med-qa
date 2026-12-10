@@ -70,9 +70,9 @@ import java.util.concurrent.TimeUnit;
  *       an endpoint.</li>
  * </ul>
  *
- * <p>Not annotated with {@code @Service} on purpose: {@code config/MedSessionRetentionConfig} declares
- * it behind {@code med.session.retention.enabled}, the same way the session archive and purge jobs
- * are declared behind their own switches. A bean that is always present could not be switched off.</p>
+ * <p>刻意不加 {@code @Service}：{@code config/MedSessionRetentionConfig} 在
+ * {@code med.session.retention.enabled} 之后声明它，与归档、清理作业各自开关的方式一致。
+ * 一个始终存在的 Bean 是关不掉的。</p>
  */
 public class MedSessionRetentionService {
 

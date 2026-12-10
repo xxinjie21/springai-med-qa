@@ -340,7 +340,7 @@ class EnglishReadmeDocumentationTest {
         assertThat(english).contains("SAFE_METADATA_MODE");
         assertThat(english).contains("DefaultContentFormatter");
         assertThat(english).contains("excludedEmbedMetadataKeys");
-        // Turning EMBED off must never be described as costing the metadata filter.
+        // 关掉 EMBED 绝不能被描述成损失了元数据过滤能力。
         assertThat(english).contains("$.tenant_id");
     }
 

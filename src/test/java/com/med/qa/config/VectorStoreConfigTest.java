@@ -97,7 +97,7 @@ class VectorStoreConfigTest {
                 .hasMessageContaining("properties");
     }
 
-    // ---------------------------------------------------------------- bean method
+    // ---------------------------------------------------------------- Bean 方法
 
     @Test
     @DisplayName("the bean method builds the store from the available embedding model")

@@ -14,11 +14,9 @@ import java.util.Set;
  * in, and what a correct retrieval must return.
  *
  * <h2>What this is, and what it is not</h2>
- * <p>A baseline case is <strong>data</strong>, not an algorithm. It carries no expected score, no
- * expected ranking formula and no notion of relevance beyond "these identifiers must come back, in
- * this order of importance, and those must not come back at all". The ranking itself is still
- * produced by the official {@code PgVectorStore} inside PostgreSQL; a case only states the outcome a
- * correct retrieval has to reach.</p>
+ * <p>一条基线用例是<strong>数据</strong>，不是算法。它不携带期望分数、不携带排序公式，
+ * 也没有超出「这些标识符必须按这个重要性顺序回来、那些绝不能回来」的相关性概念。排序本身仍由
+ * 官方 {@code PgVectorStore} 在 PostgreSQL 内产生；用例只陈述一次正确检索必须达到的结果。</p>
  *
  * <h2>Why a fixed golden set exists</h2>
  * <p>The D36 tag-escaping defect and the D37/D38 index failures shared one property: the service

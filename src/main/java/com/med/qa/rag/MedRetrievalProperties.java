@@ -5,11 +5,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 /**
  * Guard rails of the medical RAG retrieval stage.
  *
- * <p>Bound from {@code med.rag.retrieval.*}. As with ingestion, these are policy limits rather than
- * algorithms: the similarity computation, the Top-K selection and the translation of a filter
- * expression into a JSONPath predicate are all performed by the official {@code PgVectorStore}.
- * What is configured here is only how large a single retrieval call may become, so one consultation
- * turn cannot pull an unbounded amount of clinical text into the prompt.</p>
+ * <p>从 {@code med.rag.retrieval.*} 绑定。与入库一样，这些是策略上限而不是算法：相似度计算、
+ * Top-K 选择、以及把过滤表达式翻译成 JSONPath 谓词，全部由官方 {@code PgVectorStore} 完成。
+ * 这里配置的只是单次检索调用能有多大，因此一轮问诊不可能把无界数量的临床文本塞进提示词。</p>
  *
  * <h2>Why a maximum Top-K exists</h2>
  * <p>Every retrieved document is eventually inlined into an LLM prompt. An unbounded {@code topK}

@@ -9,13 +9,11 @@ import java.util.List;
  * back.
  *
  * <h2>It measures, it does not retrieve</h2>
- * <p>Every case is executed by {@link MedRetrievalService} — the same service a consultation turn
- * uses — so the questions are embedded by the official {@code EmbeddingModel}, scored and ranked by
- * the official {@code PgVectorStore}, and narrowed by the same
- * {@link MedRetrievalFilters} expressions. This class only turns a case into a query, collects the
- * identifiers that came back and hands them to
- * {@link MedRetrievalBaselineCaseResult#of(MedRetrievalBaselineCase, List)}. It computes no
- * similarity, applies no threshold of its own and re-orders nothing.</p>
+ * <p>每个用例都由 {@link MedRetrievalService} 执行——与一轮问诊用的是同一个服务——所以问题由官方
+ * {@code EmbeddingModel} 嵌入、由官方 {@code PgVectorStore} 打分排序、并由同一套
+ * {@link MedRetrievalFilters} 表达式收窄。这个类只把用例变成查询、收集返回的标识符并交给
+ * {@link MedRetrievalBaselineCaseResult#of(MedRetrievalBaselineCase, List)}。它不计算相似度、
+ * 不施加自己的阈值、也不重排。</p>
  *
  * <h2>The retriever seam</h2>
  * <p>{@link #evaluate(MedRetrievalBaseline, Retriever)} takes the function that produces the

@@ -77,13 +77,13 @@ public class MedDocumentService {
     private final Clock clock;
 
     /**
-     * Creates the service used by the application context.
+     * 创建应用上下文使用的服务。
      *
-     * <p>The vector store is injected {@link Lazy}: it opens a PostgreSQL connection and creates the
-     * vector table on first use, which must not happen during context refresh.</p>
+     * <p>向量存储以 {@link Lazy} 注入：它第一次使用时才连 PostgreSQL 并建向量表，
+     * 绝不能发生在上下文刷新期间。</p>
      *
-     * @param vectorStore         official vector store, must not be {@code null}
-     * @param ingestionProperties ingestion guard rails, must not be {@code null}
+     * @param vectorStore         官方向量存储，不能为 {@code null}
+     * @param ingestionProperties 入库护栏，不能为 {@code null}
      */
     @Autowired
     public MedDocumentService(@Lazy VectorStore vectorStore,
@@ -92,13 +92,12 @@ public class MedDocumentService {
     }
 
     /**
-     * Creates the service with an explicit clock, so ingestion timestamps are deterministic in tests.
+     * 使用显式时钟创建服务，使测试中的入库时间戳可确定。
      *
-     * @param vectorStore         official vector store, must not be {@code null}
-     * @param ingestionProperties ingestion guard rails, must not be {@code null}
-     * @param clock               clock stamping {@value #METADATA_INGESTED_AT}, must not be
-     *                            {@code null}
-     * @throws IllegalArgumentException if any argument is {@code null}
+     * @param vectorStore         官方向量存储，不能为 {@code null}
+     * @param ingestionProperties 入库护栏，不能为 {@code null}
+     * @param clock               为 {@value #METADATA_INGESTED_AT} 打时间戳的时钟，不能为 {@code null}
+     * @throws IllegalArgumentException 任一参数为 {@code null}
      */
     public MedDocumentService(VectorStore vectorStore,
                               MedDocumentIngestionProperties ingestionProperties,
@@ -305,14 +304,13 @@ public class MedDocumentService {
     }
 
     /**
-     * Rejects a metadata key that would collide with a column owned by the pgvector table.
+     * 拒绝会与 pgvector 表列冲突的元数据键。
      *
-     * <p>The store writes the identifier, the text, the embedding and the serialized metadata into
-     * fixed columns. A metadata entry named like one of them would shadow a column value on read and
-     * corrupt retrieval silently.</p>
+     * <p>向量存储把标识、正文、向量和序列化后的元数据写进固定列。元数据项若与其中一列同名，
+     * 读取时会遮蔽列值并静默污染检索。</p>
      *
-     * @param key caller-supplied metadata key
-     * @throws BizException {@link ErrorCode#BAD_REQUEST} if the key is reserved by the store
+     * @param key 调用方提供的元数据键
+     * @throws BizException {@link ErrorCode#BAD_REQUEST} 该键被向量存储保留
      */
     private void rejectReservedField(String key) {
         if (RESERVED_METADATA_KEYS.contains(key)) {

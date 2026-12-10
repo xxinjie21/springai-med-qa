@@ -336,8 +336,7 @@ class ReadmeDocumentationTest {
     @Test
     @DisplayName("the README documents the alert delivery order")
     void apiChapterDocumentsTheAlertDeliveryContract() {
-        // The defect this guards: an alert was marked delivered before the delivery happened. The
-        // README must name the read-only check and the notifier that implements it.
+        // 这个缺陷的守卫点：告警在真正投递之前就被标记成已送达。README 必须点名只读判定与实现它的通知器。
         assertThat(readme).contains("putIfAbsent");
         assertThat(readme).contains("containsKey");
         assertThat(readme).contains("MedAlertNotifierTest");
@@ -374,7 +373,7 @@ class ReadmeDocumentationTest {
         assertThat(readme).contains("SAFE_METADATA_MODE");
         assertThat(readme).contains("DefaultContentFormatter");
         assertThat(readme).contains("excludedEmbedMetadataKeys");
-        // Turning EMBED off must never be described as costing the metadata filter.
+        // 关掉 EMBED 绝不能被描述成损失了元数据过滤能力。
         assertThat(readme).contains("$.tenant_id");
     }
 

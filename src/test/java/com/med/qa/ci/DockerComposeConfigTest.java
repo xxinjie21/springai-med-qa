@@ -67,7 +67,7 @@ class DockerComposeConfigTest {
         assertThat(services()).containsKeys("redis-stack", "pgvector", "mysql", "app");
     }
 
-    // ---- Redis Stack (introduced in D13, now cache / lock only) -------------------------
+    // ---- Redis Stack（D13 引入，现在只做缓存 / 锁）-----------------------------------------
 
     @Test
     @DisplayName("a redis-stack service is declared with the image the integration tests use")
@@ -112,7 +112,7 @@ class DockerComposeConfigTest {
         assertThat(declared).containsKey("redis-stack-data");
     }
 
-    // ---- pgvector (the RAG vector store) ------------------------------------------------
+    // ---- pgvector（RAG 向量库）------------------------------------------------------------
 
     @Test
     @DisplayName("pgvector uses a PostgreSQL image with the extension preinstalled")
