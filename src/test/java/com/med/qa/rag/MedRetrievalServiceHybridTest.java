@@ -68,4 +68,32 @@ class MedRetrievalServiceHybridTest {
 
         assertThat(result).extracting(Document::getId).containsExactly("d2", "d1");
     }
+
+    @Test
+    @DisplayName("词法融合把 NDCG@10 从稠密基线往上抬（同一 golden set 前后对比）")
+    void lexicalFusionImprovesNdcg() {
+        MedRetrievalBaseline baseline = new MedRetrievalBaseline("hybrid-proof", "1", List.of(
+                new MedRetrievalBaselineCase("c1", PATIENT_SCOPE, "高血压", 10, true,
+                        List.of("d1"), null, List.of(), 0.5d),
+                new MedRetrievalBaselineCase("c2", PATIENT_SCOPE, "糖尿病", 10, true,
+                        List.of("d4"), null, List.of(), 0.5d)));
+        when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(
+                document("d2", "糖尿病患者"), document("d1", "高血压患者"),
+                document("d3", "无关文本"), document("d4", "糖尿病随访")));
+
+        MedHybridProperties off = new MedHybridProperties();
+        MedHybridProperties on = new MedHybridProperties();
+        on.setEnabled(true);
+        MedRetrievalService dense = new MedRetrievalService(
+                vectorStore, new MedRetrievalProperties(), new MedLexicalFusion(off));
+        MedRetrievalService fused = new MedRetrievalService(
+                vectorStore, new MedRetrievalProperties(), new MedLexicalFusion(on));
+
+        double denseNdcg = new MedRetrievalBaselineEvaluator(dense)
+                .evaluate(baseline).meanNdcgAtK(10);
+        double fusedNdcg = new MedRetrievalBaselineEvaluator(fused)
+                .evaluate(baseline).meanNdcgAtK(10);
+
+        assertThat(fusedNdcg).isGreaterThan(denseNdcg);
+    }
 }
