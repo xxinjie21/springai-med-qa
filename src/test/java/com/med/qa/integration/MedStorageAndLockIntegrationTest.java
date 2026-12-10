@@ -167,7 +167,7 @@ class MedStorageAndLockIntegrationTest {
                 .withPassword("med_qa");
         mysql.start();
 
-        redis = new GenericContainer<>(DockerImageName.parse(MedIntegrationImages.REDIS_STACK))
+        redis = new GenericContainer<>(DockerImageName.parse(MedIntegrationImages.REDIS))
                 .withExposedPorts(6379);
         redis.start();
 

@@ -81,8 +81,7 @@ Flyway V1 的建表语句**刻意不 pin `ENGINE` / `DEFAULT CHARSET`**——同
 |---|---|---|
 | `8080` | app | HTTP API / Swagger UI / Actuator |
 | `3306` | mysql | 仅本地调试建议映射，生产可不暴露 |
-| `6379` | redis-stack | Redis 协议 |
-| `8001` | redis-stack | RedisInsight UI，生产建议关闭映射 |
+| `6379` | redis | Redis 协议 |
 | `5433` | pgvector | PostgreSQL 协议（容器内 5432） |
 
 ---
@@ -177,7 +176,7 @@ daemon is reachable` 说明 runner 上没有可用 Docker，或 Testcontainers �
 （`TestcontainersVersionTest` 守这条下限）。若本机确实没有 Docker，去掉该开关即可退回「可跳过」。
 
 **镜像层缓存**：集成阶段用 `docker save` / `docker load` 归档 `mysql:8.0.36`、
-`redis/redis-stack:7.4.0-v3` 与 `pgvector/pgvector:pg16` 并交给 `actions/cache` 复用；缓存键里写死了这些 tag。
+`redis:7-alpine` 与 `pgvector/pgvector:pg16` 并交给 `actions/cache` 复用；缓存键里写死了这些 tag。
 升级镜像版本时**必须同时改缓存键**，否则会还原出旧镜像——`CiIntegrationStageConfigTest` 会拦住这种漂移。
 
 ### 2.5 RAG 检索的真实中间件验证（D36）
@@ -230,7 +229,7 @@ $env:JAVA_HOME="F:\jdk17"; .\mvnw.cmd "-Dtest=MedRetrievalBaselineIntegrationTes
 
 ## 3. Docker Compose 全栈部署
 
-仓库根 `docker-compose.yml` 定义了 `redis-stack` + `mysql` + `app` 三服务。
+仓库根 `docker-compose.yml` 定义了 `redis` + `mysql` + `app` 三服务。
 
 ```bash
 # 1)（可选）准备 .env 覆盖默认口令与模型凭据
@@ -244,7 +243,7 @@ MED_SECURITY_ENABLED=true
 MED_RATE_LIMIT_ENABLED=true
 EOF
 
-# 2) 拉起全栈（app 会等待 mysql / redis-stack 健康检查通过后才启动）
+# 2) 拉起全栈（app 会等待 mysql / redis 健康检查通过后才启动）
 docker compose up -d
 
 # 3) 查看状态与日志
@@ -266,8 +265,8 @@ docker compose down -v         # 连数据卷一起删除（不可恢复）
 | compose project name | `springai-med-qa` |
 | app 镜像 | 本地构建 `springai-med-qa:local`（生产替换为 GHCR 镜像） |
 | app profile | `SPRING_PROFILES_ACTIVE=prod` |
-| 依赖顺序 | `app` → `mysql`(service_healthy) + `redis-stack`(service_healthy) |
-| 数据卷 | `mysql-data`、`redis-stack-data` |
+| 依赖顺序 | `app` → `mysql`(service_healthy) + `redis`(service_healthy) |
+| 数据卷 | `mysql-data`、`redis-data` |
 | 重启策略 | `unless-stopped` |
 
 > 开箱默认值：Compose 内置 `MED_SECURITY_ENABLED=false`、`MED_SECURITY_DEPT_SCOPE_ENABLED=false`、
@@ -508,7 +507,7 @@ Flyway 先通过代理读 `information_schema` 判断库不存在、于是执行
 | 检查 | 命令 | 期望 |
 |---|---|---|
 | 应用存活 | `curl -fsS http://localhost:8080/actuator/health` | HTTP 200 |
-| Compose 服务状态 | `docker compose ps` | `app` / `mysql` / `redis-stack` / `pgvector` 均 `healthy` |
+| Compose 服务状态 | `docker compose ps` | `app` / `mysql` / `redis` / `pgvector` 均 `healthy` |
 | 向量表就绪 | `docker compose exec pgvector psql -U med -d med_vector -c '\d med_document_vector'` | 返回表结构（首次检索后才存在） |
 | 指标暴露 | `curl -fsS http://localhost:8080/actuator/prometheus` | Prometheus 文本格式指标 |
 | API 文档 | 浏览器打开 `http://localhost:8080/swagger-ui.html` | 可看到 chat / session / rag 三组 |
@@ -1429,7 +1428,7 @@ GET /api/audit/logs?tenantId=t-1001&deptId=dept-cardio
 
 ```bash
 docker compose logs -f app            # 应用日志
-docker compose logs -f mysql redis-stack pgvector
+docker compose logs -f mysql redis pgvector
 ```
 
 | 现象 | 原因 | 处理 |
@@ -1457,7 +1456,7 @@ docker exec med-qa-mysql mysqldump -uroot -p"$MED_MYSQL_ROOT_PASSWORD" \
   --single-transaction --routines --triggers med_qa > med_qa_$(date +%F).sql
 
 # Redis 持久化（已在 compose 中开启 AOF：--appendonly yes --save 60 1000）
-docker compose exec redis-stack redis-cli BGSAVE
+docker compose exec redis redis-cli BGSAVE
 
 # pgvector 逻辑备份（向量表可从原始文档重新嵌入，但备份能省掉一次全量重算）
 docker compose exec -T pgvector pg_dump -U med med_vector > med_vector_$(date +%F).sql

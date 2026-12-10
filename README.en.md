@@ -1137,7 +1137,7 @@ The full operational reference lives in the [deployment handbook](./docs/DEPLOYM
 ### Option 1: the whole stack with Docker Compose (recommended)
 
 ```bash
-# One command brings up mysql, redis-stack and the application, which starts only after both
+# One command brings up mysql, redis and the application, which starts only after both
 # dependencies report healthy.
 docker compose up -d
 
@@ -1159,7 +1159,7 @@ open http://localhost:8080/swagger-ui.html
 ./mvnw clean verify          # compile, full unit suite, JaCoCo coverage
 
 # Start only Redis (cache/locks) and pgvector (vector store) and use a local MySQL
-docker compose up -d redis-stack
+docker compose up -d redis
 
 # Run the application
 ./mvnw spring-boot:run
@@ -1404,7 +1404,7 @@ variable turns "no Docker" into a hard failure; (2) a narrowed `-Dtest` plus `fa
 and `failIfNoTests` fails the build when a test class is renamed or deleted; (3) the runner is
 `ubuntu-latest`, which ships a Docker daemon. The middleware images are archived with `docker save`
 and restored with `docker load` through `actions/cache`, and the cache key spells out
-`mysql-8.0.36` and `redis-stack-7.4.0-v3` - bumping a tag without bumping the key fails the guard
+`mysql-8.0.36` and `redis-7-alpine` - bumping a tag without bumping the key fails the guard
 test.
 
 ---

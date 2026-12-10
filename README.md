@@ -923,7 +923,7 @@ D56 把这两个方法接进调用链，且只补读、不新增任何写、删�
 ### 方式一：Docker Compose 全栈（推荐）
 
 ```bash
-# 一条命令拉起 mysql + redis-stack + pgvector + app（应用依赖各存储健康检查通过后才启动）
+# 一条命令拉起 mysql + redis + pgvector + app（应用依赖各存储健康检查通过后才启动）
 docker compose up -d
 
 # 观察启动日志
@@ -943,7 +943,7 @@ open http://localhost:8080/swagger-ui.html
 ./mvnw clean verify          # 编译 + 全量单测 + JaCoCo 覆盖率
 
 # 只起 Redis（缓存/锁）与 pgvector（向量库），MySQL 用本地实例
-docker compose up -d redis-stack pgvector
+docker compose up -d redis pgvector
 
 # 启动应用
 ./mvnw spring-boot:run
@@ -1054,7 +1054,7 @@ D39 把这件事变成 CI 里会失败的断言：一份**冻结的金标问题�
 | `ci.yml` / `integration` job | push / PR 到 `main` | Temurin JDK 17 + 中间件镜像层缓存 → `MED_TEST_INTEGRATION_REQUIRED=true` 下只跑 `com.med.qa.integration.*IntegrationTest`（真实 MySQL 8.0 + Redis Stack + pgvector），失败即阻断 |
 | `docker-publish.yml` | push tag `v*` / 手动 `workflow_dispatch` | 容器内多阶段构建 → 登录 GHCR → 推送镜像 `ghcr.io/xxinjie21/springai-med-qa` |
 
-集成阶段有三道互相独立的锁，专门堵住「静默跳过」：① 环境变量把「没有 Docker」变成硬失败；② `-Dtest` 限定 + `failIfNoSpecifiedTests` / `failIfNoTests`，测试类被改名或删掉时直接失败；③ runner 用 `ubuntu-latest`，自带 Docker 守护进程。中间件镜像用 `docker save` / `docker load` 归档并走 `actions/cache` 复用镜像层，缓存键里写死了 `mysql-8.0.36` 与 `redis-stack-7.4.0-v3`——镜像 tag 变了而缓存键没变，守护测试会失败。
+集成阶段有三道互相独立的锁，专门堵住「静默跳过」：① 环境变量把「没有 Docker」变成硬失败；② `-Dtest` 限定 + `failIfNoSpecifiedTests` / `failIfNoTests`，测试类被改名或删掉时直接失败；③ runner 用 `ubuntu-latest`，自带 Docker 守护进程。中间件镜像用 `docker save` / `docker load` 归档并走 `actions/cache` 复用镜像层，缓存键里写死了 `mysql-8.0.36` 与 `redis-7-alpine`——镜像 tag 变了而缓存键没变，守护测试会失败。
 
 ---
 

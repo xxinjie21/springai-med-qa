@@ -144,8 +144,8 @@ class CiIntegrationStageConfigTest {
                 .as("the workflow must pull %s", MedIntegrationImages.MYSQL)
                 .contains("docker pull " + MedIntegrationImages.MYSQL);
         assertThat(workflowText)
-                .as("the workflow must pull %s", MedIntegrationImages.REDIS_STACK)
-                .contains("docker pull " + MedIntegrationImages.REDIS_STACK);
+                .as("the workflow must pull %s", MedIntegrationImages.REDIS)
+                .contains("docker pull " + MedIntegrationImages.REDIS);
         assertThat(workflowText)
                 .as("the workflow must pull %s", MedIntegrationImages.PGVECTOR)
                 .contains("docker pull " + MedIntegrationImages.PGVECTOR);
@@ -162,7 +162,7 @@ class CiIntegrationStageConfigTest {
         assertThat(key)
                 .as("the cache key must change when a middleware tag changes")
                 .contains(versionOf(MedIntegrationImages.MYSQL))
-                .contains(versionOf(MedIntegrationImages.REDIS_STACK))
+                .contains(versionOf(MedIntegrationImages.REDIS))
                 .contains(versionOf(MedIntegrationImages.PGVECTOR));
 
         // Restoring and saving are gated on the cache outcome, so a hit skips the pull entirely.

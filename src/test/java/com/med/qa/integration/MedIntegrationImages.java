@@ -14,8 +14,8 @@ public final class MedIntegrationImages {
     /** MySQL image the storage / migration integration tests boot. */
     public static final String MYSQL = "mysql:8.0.36";
 
-    /** Redis Stack image backing the Redisson lock and the message cache in the integration tests. */
-    public static final String REDIS_STACK = "redis/redis-stack:7.4.0-v3";
+    /** 普通 Redis 镜像：集成测试里承载 Redisson 锁与消息缓存。 */
+    public static final String REDIS = "redis:7-alpine";
 
     /** pgvector 镜像：RAG 集成测试在真实 PostgreSQL + pgvector 上跑检索链路。 */
     public static final String PGVECTOR = "pgvector/pgvector:pg16";

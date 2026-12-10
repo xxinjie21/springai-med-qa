@@ -98,8 +98,6 @@ class DeploymentDocumentationTest {
     void documentedPortsMatchComposeStack() {
         assertThat(handbook).contains("8080").contains("3306").contains("6379");
         assertThat(compose).contains("8080:8080").contains("3306:3306").contains("6379:6379");
-        assertThat(handbook).contains("8001");
-        assertThat(compose).contains("8001:8001");
     }
 
     @Test
@@ -595,9 +593,9 @@ class DeploymentDocumentationTest {
     @Test
     @DisplayName("the Redis cache and pgvector images match the compose stack")
     void middlewarePrerequisitesMatchCompose() {
-        assertThat(handbook).contains("redis/redis-stack");
+        assertThat(handbook).contains("redis:7-alpine");
         assertThat(handbook).contains("pgvector/pgvector");
-        assertThat(compose).contains("image: redis/redis-stack");
+        assertThat(compose).contains("image: redis:7-alpine");
         assertThat(compose).contains("image: pgvector/pgvector");
     }
 

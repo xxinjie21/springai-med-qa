@@ -1,5 +1,6 @@
 package com.med.qa.ci;
 
+import com.med.qa.integration.MedIntegrationImages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * {@code docker-compose.yml} 定义的本地 / 单机部署栈的守护测试。
  *
- * <p>Redis 现在只承担会话缓存与 Redisson 锁/限流，但仍沿用 Redis Stack 镜像以与集成测试一致；
+ * <p>Redis 现在只承担会话缓存与 Redisson 锁/限流，使用普通 Redis 镜像（向量已迁到 pgvector）；
  * pgvector 承担 RAG 向量表。D28 增加了 MySQL 与应用服务，因此本类同时断言数据库有健康检查、
  * 由初始化脚本建库建账号，并且应用只在依赖健康后才启动。</p>
  */
@@ -62,29 +63,29 @@ class DockerComposeConfigTest {
     }
 
     @Test
-    @DisplayName("the full stack declares redis-stack, pgvector, mysql and app services")
+    @DisplayName("the full stack declares redis, pgvector, mysql and app services")
     void allStackServicesDeclared() {
-        assertThat(services()).containsKeys("redis-stack", "pgvector", "mysql", "app");
+        assertThat(services()).containsKeys("redis", "pgvector", "mysql", "app");
     }
 
     // ---- Redis Stack（D13 引入，现在只做缓存 / 锁）-----------------------------------------
 
     @Test
-    @DisplayName("a redis-stack service is declared with the image the integration tests use")
+    @DisplayName("a redis service is declared with the image the integration tests use")
     void redisStackServiceUsesStackImage() {
-        Map<String, Object> service = service("redis-stack");
+        Map<String, Object> service = service("redis");
 
-        assertThat(service).as("services.redis-stack must be declared").isNotNull();
+        assertThat(service).as("services.redis must be declared").isNotNull();
         assertThat((String) service.get("image"))
-                .as("the cache node must match MedIntegrationImages.REDIS_STACK")
-                .startsWith("redis/redis-stack:");
+                .as("the cache node must match MedIntegrationImages.REDIS")
+                .isEqualTo(MedIntegrationImages.REDIS);
     }
 
     @Test
     @DisplayName("the redis port is published so the app and Redisson share one node")
     @SuppressWarnings("unchecked")
     void redisPortIsPublished() {
-        List<String> ports = (List<String>) service("redis-stack").get("ports");
+        List<String> ports = (List<String>) service("redis").get("ports");
 
         assertThat(ports).isNotEmpty();
         assertThat(ports).anyMatch(mapping -> mapping.endsWith(":6379"));
@@ -94,7 +95,7 @@ class DockerComposeConfigTest {
     @DisplayName("a health check is declared so dependent services can wait for readiness")
     @SuppressWarnings("unchecked")
     void redisHealthCheckIsDeclared() {
-        Map<String, Object> healthcheck = healthcheckOf("redis-stack");
+        Map<String, Object> healthcheck = healthcheckOf("redis");
 
         assertThat(healthcheck).isNotNull();
         assertThat((List<String>) healthcheck.get("test")).contains("redis-cli");
@@ -105,11 +106,11 @@ class DockerComposeConfigTest {
     @DisplayName("data is kept in a named volume so the cache survives a container restart")
     @SuppressWarnings("unchecked")
     void redisDataVolumeIsDeclared() {
-        List<String> volumes = (List<String>) service("redis-stack").get("volumes");
+        List<String> volumes = (List<String>) service("redis").get("volumes");
         Map<String, Object> declared = (Map<String, Object>) compose.get("volumes");
 
         assertThat(volumes).anyMatch(mapping -> mapping.endsWith(":/data"));
-        assertThat(declared).containsKey("redis-stack-data");
+        assertThat(declared).containsKey("redis-data");
     }
 
     // ---- pgvector（RAG 向量库）------------------------------------------------------------
@@ -207,15 +208,15 @@ class DockerComposeConfigTest {
     }
 
     @Test
-    @DisplayName("app waits for mysql, redis-stack and pgvector to be healthy before starting")
+    @DisplayName("app waits for mysql, redis and pgvector to be healthy before starting")
     @SuppressWarnings("unchecked")
     void appWaitsForHealthyDependencies() {
         Map<String, Object> dependsOn = (Map<String, Object>) service("app").get("depends_on");
 
-        assertThat(dependsOn).containsKeys("mysql", "redis-stack", "pgvector");
+        assertThat(dependsOn).containsKeys("mysql", "redis", "pgvector");
 
         Map<String, Object> mysqlDep = (Map<String, Object>) dependsOn.get("mysql");
-        Map<String, Object> redisDep = (Map<String, Object>) dependsOn.get("redis-stack");
+        Map<String, Object> redisDep = (Map<String, Object>) dependsOn.get("redis");
         Map<String, Object> pgVectorDep = (Map<String, Object>) dependsOn.get("pgvector");
 
         assertThat((String) mysqlDep.get("condition")).isEqualTo("service_healthy");
@@ -233,7 +234,7 @@ class DockerComposeConfigTest {
         assertThat(env.get("MED_MYSQL_DATABASE")).isEqualTo("med_qa");
         assertThat(env.get("MED_MYSQL_USERNAME")).isEqualTo("med_qa");
         assertThat(env.get("MED_MYSQL_PASSWORD")).isEqualTo("med_qa");
-        assertThat(env.get("REDIS_HOST")).isEqualTo("redis-stack");
+        assertThat(env.get("REDIS_HOST")).isEqualTo("redis");
         assertThat(env.get("REDIS_PORT")).isEqualTo("6379");
         assertThat((String) env.get("MED_PGVECTOR_URL")).startsWith("jdbc:postgresql://pgvector:");
         assertThat(env.get("MED_PGVECTOR_USERNAME")).isEqualTo("med");
@@ -258,7 +259,7 @@ class DockerComposeConfigTest {
     @Test
     @DisplayName("an unknown service is absent, guarding against accidental stack edits")
     void unknownServiceIsAbsent() {
-        assertThat(services()).doesNotContainKey("redis");
+        assertThat(services()).doesNotContainKey("redis-stack");
         assertThatThrownBy(() -> {
             Object missing = services().get("does-not-exist");
             missing.toString();

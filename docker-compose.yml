@@ -13,27 +13,22 @@
 #
 # Usage:
 #   docker compose up -d            # full stack
-#   docker compose up -d redis-stack pgvector   # cache + vector store only, for offline dev
+#   docker compose up -d redis pgvector   # cache + vector store only, for offline dev
 #   docker compose --profile observability up -d   # + prometheus / alertmanager (D33)
 
 name: springai-med-qa
 
 services:
-  redis-stack:
-    # Redis Stack bundles RediSearch + RedisJSON; the application now uses it only as
-    # cache and lock/rate-limit store, but the image keeps the local setup identical to
-    # the integration tests' Redis.
-    image: redis/redis-stack:7.4.0-v3
-    container_name: med-qa-redis-stack
+  redis:
+    # 普通 Redis 即可：向量检索已迁到 pgvector，这里只做缓存、Redisson 锁与限流。
+    image: redis:7-alpine
+    container_name: med-qa-redis
     ports:
       # 6379 -> Redis 协议（会话缓存、Redisson 锁与限流）
       - "6379:6379"
-      # 8001 -> RedisInsight UI, handy to inspect the cache during development
-      - "8001:8001"
-    environment:
-      REDIS_ARGS: "--appendonly yes --save 60 1000"
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1000"]
     volumes:
-      - redis-stack-data:/data
+      - redis-data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -109,7 +104,7 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
-      redis-stack:
+      redis:
         condition: service_healthy
       pgvector:
         condition: service_healthy
@@ -123,7 +118,7 @@ services:
       MED_MYSQL_USERNAME: med_qa
       MED_MYSQL_PASSWORD: med_qa
       # Redis connection (cache + Redisson locks/rate limiter).
-      REDIS_HOST: redis-stack
+      REDIS_HOST: redis
       REDIS_PORT: "6379"
       # pgvector connection (RAG vector store; its pool is not a DataSource bean).
       MED_PGVECTOR_URL: jdbc:postgresql://pgvector:5432/med_vector
@@ -205,7 +200,7 @@ services:
     restart: unless-stopped
 
 volumes:
-  redis-stack-data:
+  redis-data:
   pgvector-data:
   mysql-data:
   prometheus-data:
