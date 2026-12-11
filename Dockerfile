@@ -2,11 +2,11 @@
 #
 # D27 -- multi-stage, layered container image for the springai-med-qa backend.
 #
-# Stage 1 (builder): a full JDK 17 image compiles the app with the pinned Maven
+# Stage 1 (builder): a full JDK 21 image compiles the app with the pinned Maven
 #   Wrapper. Dependencies are resolved in their own cached layer (only the
 #   wrapper + pom are copied first) so an application-only source change does not
 #   re-download the whole Maven world on every build.
-# Stage 2 (runtime): a slim JRE 17 image. The executable jar is exploded into
+# Stage 2 (runtime): a slim JRE 21 image. The executable jar is exploded into
 #   Spring Boot layers (jarmode=tools) and copied slow-changing -> fast-changing,
 #   so a code edit only invalidates the tiny `application` layer while the large
 #   dependency layer stays cached. The service runs as an unprivileged user with
@@ -18,7 +18,7 @@
 ##############################
 # Stage 1: build + layer extraction
 ##############################
-FROM eclipse-temurin:17-jdk-jammy AS builder
+FROM eclipse-temurin:21-jdk-jammy AS builder
 WORKDIR /workspace
 
 # 1) Dependency cache layer: copy ONLY the wrapper and the build descriptor, then
@@ -48,7 +48,7 @@ RUN cp target/*.jar application.jar \
 ##############################
 # Stage 2: minimal JRE runtime
 ##############################
-FROM eclipse-temurin:17-jre-jammy AS runtime
+FROM eclipse-temurin:21-jre-jammy AS runtime
 WORKDIR /app
 
 # OCI image metadata (D33). A registry, a scanner and an operator all need to identify the artifact

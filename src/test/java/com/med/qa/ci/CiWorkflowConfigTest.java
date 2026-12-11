@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  *
  * <p>These tests parse {@code .github/workflows/ci.yml} and assert the
  * contract of the D5 iteration: triggered on main push/PR, builds with
- * JDK 17 (temurin), runs {@code mvnw verify} and uploads the JaCoCo
+ * JDK 21 (temurin), runs {@code mvnw verify} and uploads the JaCoCo
  * coverage report as an artifact. Any breaking edit to the pipeline
  * fails the build locally before it ever reaches GitHub.</p>
  */
@@ -67,7 +67,7 @@ class CiWorkflowConfigTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    @DisplayName("verify job runs mvnw verify on temurin JDK 17 and uploads jacoco artifact")
+    @DisplayName("verify job runs mvnw verify on temurin JDK 21 and uploads jacoco artifact")
     void verifyJobContract() {
         Map<String, Object> jobs = (Map<String, Object>) workflow.get("jobs");
         assertThat(jobs).containsKey("verify");
@@ -77,13 +77,13 @@ class CiWorkflowConfigTest {
         List<Map<String, Object>> steps = (List<Map<String, Object>>) verify.get("steps");
         assertThat(steps).isNotEmpty();
 
-        // JDK setup step: temurin 17 with maven cache.
+        // JDK setup step: temurin 21 with maven cache.
         Map<String, Object> javaWith = steps.stream()
                 .filter(s -> String.valueOf(s.get("uses")).startsWith("actions/setup-java"))
                 .map(s -> (Map<String, Object>) s.get("with"))
                 .findFirst().orElseThrow();
         assertThat(javaWith.get("distribution")).isEqualTo("temurin");
-        assertThat(String.valueOf(javaWith.get("java-version"))).isEqualTo("17");
+        assertThat(String.valueOf(javaWith.get("java-version"))).isEqualTo("21");
         assertThat(javaWith.get("cache")).isEqualTo("maven");
 
         // Build step must call the maven wrapper with the verify phase.

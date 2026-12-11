@@ -5,7 +5,7 @@
 [![CI](https://github.com/xxinjie21/springai-med-qa/actions/workflows/ci.yml/badge.svg)](https://github.com/xxinjie21/springai-med-qa/actions/workflows/ci.yml)
 [![Docker Publish](https://github.com/xxinjie21/springai-med-qa/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/xxinjie21/springai-med-qa/actions/workflows/docker-publish.yml)
 [![GHCR](https://img.shields.io/badge/ghcr.io-springai--med--qa-blue?logo=docker)](https://github.com/xxinjie21/springai-med-qa/pkgs/container/springai-med-qa)
-[![Java](https://img.shields.io/badge/Java-17-orange?logo=openjdk)](https://openjdk.org/)
+[![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk)](https://openjdk.org/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.4.5-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
 [![Spring AI](https://img.shields.io/badge/Spring%20AI-1.0.0-6bd33a?logo=spring)](https://spring.io/projects/spring-ai)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
@@ -63,7 +63,7 @@ flowchart TB
         WEB["Patient / clinician workbench<br/>Swagger UI"]
     end
 
-    subgraph App["springai-med-qa (Spring Boot 3.4.5 / Java 17)"]
+    subgraph App["springai-med-qa (Spring Boot 3.4.5 / Java 21)"]
         FILTER["ApiKeyAuthFilter<br/>X-API-Key authentication"]
         INTERCEPTOR["DeptScopeInterceptor<br/>@RequireDept department scope"]
         RATELIMIT["RateLimitAspect<br/>Redisson RRateLimiter"]
@@ -1155,7 +1155,7 @@ open http://localhost:8080/swagger-ui.html
 ### Option 2: local Maven development
 
 ```bash
-# The bundled Maven Wrapper means no Maven installation is required; JDK 17 or newer.
+# The bundled Maven Wrapper means no Maven installation is required; JDK 21 or newer.
 ./mvnw clean verify          # compile, full unit suite, JaCoCo coverage
 
 # Start only Redis (cache/locks) and pgvector (vector store) and use a local MySQL
@@ -1395,8 +1395,8 @@ Custom meters: `med_qa_alert_total{severity,code,component}` (counter) and
 
 | Workflow | Trigger | Action |
 |---|---|---|
-| `ci.yml`, `verify` job | Push or pull request to `main` | Temurin JDK 17 with Maven caching, then `./mvnw verify`, then uploads the JaCoCo and Surefire reports |
-| `ci.yml`, `integration` job | Push or pull request to `main` | Temurin JDK 17 with a middleware image layer cache, then `com.med.qa.integration.*IntegrationTest` only - against a real MySQL 8.0, Redis Stack and pgvector - under `MED_TEST_INTEGRATION_REQUIRED=true`; any failure blocks the change |
+| `ci.yml`, `verify` job | Push or pull request to `main` | Temurin JDK 21 with Maven caching, then `./mvnw verify`, then uploads the JaCoCo and Surefire reports |
+| `ci.yml`, `integration` job | Push or pull request to `main` | Temurin JDK 21 with a middleware image layer cache, then `com.med.qa.integration.*IntegrationTest` only - against a real MySQL 8.0, Redis Stack and pgvector - under `MED_TEST_INTEGRATION_REQUIRED=true`; any failure blocks the change |
 | `docker-publish.yml` | Push of a `v*` tag or manual `workflow_dispatch` | Multi-stage build inside the container, login to GHCR, push `ghcr.io/xxinjie21/springai-med-qa` |
 
 The integration stage uses three independent locks against the silent skip: (1) the environment
