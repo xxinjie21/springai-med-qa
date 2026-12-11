@@ -42,7 +42,9 @@ class MedRetrievalBaselineResourceTest {
     void theSetIsWellFormed() {
         assertThat(baseline.name()).isNotBlank();
         assertThat(baseline.version()).isNotBlank();
-        assertThat(baseline.caseCount()).isGreaterThanOrEqualTo(5);
+        // 补强计划要求 30–50 条：足够覆盖常见问题、边界、越权与负样本，又不至于让一次
+        // 集成运行变得不可维护。
+        assertThat(baseline.caseCount()).isBetween(30, 50);
 
         List<String> names = baseline.caseNames();
         assertThat(names).doesNotContainNull().allSatisfy(name -> assertThat(name).isNotBlank());
@@ -88,6 +90,10 @@ class MedRetrievalBaselineResourceTest {
         Set<String> departments = departments();
         assertThat(tenants).as("tenant isolation is not covered").hasSizeGreaterThan(1);
         assertThat(departments).as("department isolation is not covered").hasSizeGreaterThan(1);
+
+        // 负样本是拒答率的唯一来源：太少会让「本不该有答案」这一维度形同虚设。
+        assertThat(baseline.cases().stream().filter(entry -> !entry.hasExpectations()).count())
+                .as("negative cases are not covered").isGreaterThanOrEqualTo(5);
     }
 
     @Test
