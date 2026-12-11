@@ -96,8 +96,38 @@ class MedRetrievalBaselineReportTest {
 
         assertThat(report.meanReciprocalRank()).isZero();
         assertThat(report.meanNdcgAtK(10)).isZero();
+        assertThat(report.meanCitationHitRate()).isZero();
+        assertThat(report.refusalRate()).isEqualTo(1.0d);
         assertThat(report.meanRecall()).isEqualTo(1.0d);
         assertThat(report.passed()).isTrue();
+    }
+
+    @Test
+    @DisplayName("mean citation hit rate averages only the cases with expectations")
+    void meanCitationHitRateUsesTheSameDenominatorAsMrr() {
+        MedRetrievalBaselineReport report = new MedRetrievalBaselineReport("baseline", "1",
+                List.of(result("perfect", List.of("doc-a"), "doc-a", List.of(), 1.0d, List.of("doc-a")),
+                        result("noisy", List.of("doc-b"), null, List.of(), 0.5d,
+                                List.of("doc-b", "doc-x", "doc-y")),
+                        result("negative", List.of(), null, List.of("doc-leak"), 0.0d, List.of())));
+
+        // (1.0 + 1/3) / 2: the negative case has no citation to hit and does not contribute.
+        assertThat(report.meanCitationHitRate()).isCloseTo((1.0d + 1.0d / 3.0d) / 2.0d,
+                org.assertj.core.data.Offset.offset(1e-9));
+    }
+
+    @Test
+    @DisplayName("refusal rate is the share of negative cases that returned nothing")
+    void refusalRateIsMeasuredOverNegativeCases() {
+        MedRetrievalBaselineReport mixed = new MedRetrievalBaselineReport("baseline", "1",
+                List.of(result("positive", List.of("doc-a"), "doc-a", List.of(), 1.0d, List.of("doc-a")),
+                        result("quiet", List.of(), null, List.of("doc-leak"), 0.0d, List.of()),
+                        // A negative case can pass without refusing, which is exactly why the two
+                        // readings are reported separately.
+                        result("junk", List.of(), null, List.of("doc-leak"), 0.0d,
+                                List.of("doc-unrelated"))));
+
+        assertThat(mixed.refusalRate()).isEqualTo(0.5d);
     }
 
     @Test

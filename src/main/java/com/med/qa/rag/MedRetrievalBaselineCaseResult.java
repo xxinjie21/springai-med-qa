@@ -161,6 +161,43 @@ public record MedRetrievalBaselineCaseResult(
     }
 
     /**
+     * Returns the citation hit rate of the returned ranking: the share of returned Top-K documents
+     * that were actually expected.
+     *
+     * <p>这是 {@link #recall()} 的精度对偶。召回回答「期望的文档是否都回来了」，引用命中率回答
+     * 「回来的文档是否都是期望的」。一次检索即使召回满分，只要夹带大量无关文档，引用命中率就会下降
+     * ——而这些无关文档正是最终会被塞进大模型提示词的噪声，所以两个指标必须分开看。</p>
+     *
+     * <p>分母是实际返回的列表长度；空返回定义为 {@code 0.0}。重复返回同一文档时，分子分母都按出现
+     * 次数计（该文档确实被返回了两次）。负样本没有期望文档，聚合时应通过
+     * {@link #hasExpectations()} 将其排除。</p>
+     *
+     * @return the share of returned documents that are expected, within {@code [0, 1]}
+     */
+    public double citationHitRate() {
+        if (retrievedDocumentIds.isEmpty()) {
+            return 0.0d;
+        }
+        Set<String> expected = new LinkedHashSet<>(hitDocumentIds);
+        expected.addAll(missingDocumentIds);
+        long relevant = retrievedDocumentIds.stream().filter(expected::contains).count();
+        return (double) relevant / retrievedDocumentIds.size();
+    }
+
+    /**
+     * Tells whether a negative case was correctly answered with an empty retrieval.
+     *
+     * <p>负样本只断言「什么都不该回来」，所以只要返回了任何文档，就是一次拒答失败——即使返回的
+     * 文档不在禁止列表里。这一点与 {@link #passed()} 不同：负样本返回一条无关文档仍然算通过
+     * （没有命中禁止项），但它并没有正确拒答。有期望文档的用例永远不算拒答。</p>
+     *
+     * @return {@code true} only for a negative case whose retrieval returned nothing
+     */
+    public boolean refused() {
+        return !hasExpectations() && retrievedDocumentIds.isEmpty();
+    }
+
+    /**
      * Computes the normalised discounted cumulative gain at {@code k} of the returned ranking.
      *
      * <p>NDCG is the metric that separates "the expected document came back" from "it came back

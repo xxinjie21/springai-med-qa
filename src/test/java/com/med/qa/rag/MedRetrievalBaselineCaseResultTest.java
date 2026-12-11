@@ -265,4 +265,58 @@ class MedRetrievalBaselineCaseResultTest {
                 .contains("firstHitRank=1")
                 .contains("passed=false");
     }
+
+    @Test
+    @DisplayName("citation hit rate is the precision of the returned list, not a second recall")
+    void citationHitRateIsPrecision() {
+        MedRetrievalBaselineCase baselineCase = caseWith(List.of("doc-guide", "doc-record"), null,
+                List.of(), 0.5d);
+
+        MedRetrievalBaselineCaseResult perfect =
+                MedRetrievalBaselineCaseResult.of(baselineCase, List.of("doc-guide", "doc-record"));
+        assertThat(perfect.citationHitRate()).isEqualTo(1.0d);
+
+        // Same recall as the perfect run for the two expected documents, but two unrelated
+        // documents were also returned: half of the returned list is noise.
+        MedRetrievalBaselineCaseResult noisy = MedRetrievalBaselineCaseResult.of(baselineCase,
+                List.of("doc-x", "doc-guide", "doc-y", "doc-record"));
+        assertThat(noisy.recall()).isEqualTo(1.0d);
+        assertThat(noisy.citationHitRate()).isEqualTo(0.5d);
+
+        MedRetrievalBaselineCaseResult irrelevant =
+                MedRetrievalBaselineCaseResult.of(baselineCase, List.of("doc-x", "doc-y"));
+        assertThat(irrelevant.citationHitRate()).isZero();
+
+        assertThat(MedRetrievalBaselineCaseResult.of(baselineCase, List.of()).citationHitRate())
+                .isZero();
+    }
+
+    @Test
+    @DisplayName("citation hit rate counts a duplicated returned document in numerator and denominator")
+    void citationHitRateHandlesDuplicates() {
+        MedRetrievalBaselineCase baselineCase = caseWith(List.of("doc-guide"), null, List.of(), 0.5d);
+
+        MedRetrievalBaselineCaseResult result =
+                MedRetrievalBaselineCaseResult.of(baselineCase, List.of("doc-guide", "doc-guide"));
+
+        assertThat(result.citationHitRate()).isEqualTo(1.0d);
+    }
+
+    @Test
+    @DisplayName("a negative case refuses correctly only when nothing at all came back")
+    void refusalIsExactForNegativeCases() {
+        MedRetrievalBaselineCase negative = caseWith(List.of(), null, List.of("doc-leak"), 0.0d);
+
+        assertThat(MedRetrievalBaselineCaseResult.of(negative, List.of()).refused()).isTrue();
+        // A non-forbidden document still is not a valid answer to a question the corpus cannot
+        // answer, which is why refused() is stricter than passed().
+        MedRetrievalBaselineCaseResult unrelated =
+                MedRetrievalBaselineCaseResult.of(negative, List.of("doc-unrelated"));
+        assertThat(unrelated.passed()).isTrue();
+        assertThat(unrelated.refused()).isFalse();
+        assertThat(MedRetrievalBaselineCaseResult.of(negative, List.of("doc-leak")).refused()).isFalse();
+
+        MedRetrievalBaselineCase positive = caseWith(List.of("doc-guide"), null, List.of(), 1.0d);
+        assertThat(MedRetrievalBaselineCaseResult.of(positive, List.of("doc-guide")).refused()).isFalse();
+    }
 }

@@ -159,6 +159,47 @@ public record MedRetrievalBaselineReport(
     }
 
     /**
+     * Returns the mean citation hit rate over the cases that expected something.
+     *
+     * <p>与 {@link #meanReciprocalRank()} 使用同一分母：负样本没有可被引用的期望文档，计入只会把
+     * 指标拉向零。它衡量的是返回结果的纯度，配合 {@link #meanRecall()} 一起看：召回不降而引用命中率
+     * 下降，说明检索开始夹带无关文档。</p>
+     *
+     * @return the arithmetic mean of {@link MedRetrievalBaselineCaseResult#citationHitRate()} over
+     *         the cases with expectations, within {@code [0, 1]}; {@code 0.0} when the set holds only
+     *         negative cases
+     */
+    public double meanCitationHitRate() {
+        return caseResults.stream()
+                .filter(MedRetrievalBaselineCaseResult::hasExpectations)
+                .mapToDouble(MedRetrievalBaselineCaseResult::citationHitRate)
+                .average()
+                .orElse(0.0d);
+    }
+
+    /**
+     * Returns the refusal rate: the share of negative cases that correctly returned nothing.
+     *
+     * <p>负样本是「本不该有答案」的问题，正确行为是拒答（返回空）。没有负样本时没有可拒答的机会，
+     * 约定返回 {@code 1.0}，而不是让一个只含正样本的集合看起来像拒答全线失败。</p>
+     *
+     * @return the share of negative cases whose retrieval was empty, within {@code [0, 1]};
+     *         {@code 1.0} when the set holds no negative case
+     */
+    public double refusalRate() {
+        List<MedRetrievalBaselineCaseResult> negativeCases = caseResults.stream()
+                .filter(result -> !result.hasExpectations())
+                .toList();
+        if (negativeCases.isEmpty()) {
+            return 1.0d;
+        }
+        long refused = negativeCases.stream()
+                .filter(MedRetrievalBaselineCaseResult::refused)
+                .count();
+        return (double) refused / negativeCases.size();
+    }
+
+    /**
      * Renders the failing cases and their reasons as a multi-line text.
      *
      * <p>Built for assertion messages: when a CI job fails, this is the whole diagnosis — which cases
@@ -171,7 +212,9 @@ public record MedRetrievalBaselineReport(
         if (passed()) {
             return "baseline '" + baselineName + "' v" + baselineVersion + " passed: "
                     + caseCount() + " case(s), meanRecall=" + meanRecall()
-                    + ", meanReciprocalRank=" + meanReciprocalRank();
+                    + ", meanReciprocalRank=" + meanReciprocalRank()
+                    + ", meanCitationHitRate=" + meanCitationHitRate()
+                    + ", refusalRate=" + refusalRate();
         }
         return "baseline '" + baselineName + "' v" + baselineVersion + " failed: "
                 + failedCount() + '/' + caseCount() + " case(s)" + System.lineSeparator()
@@ -195,6 +238,8 @@ public record MedRetrievalBaselineReport(
                 + ", failed=" + failedCount()
                 + ", meanRecall=" + meanRecall()
                 + ", meanReciprocalRank=" + meanReciprocalRank()
+                + ", meanCitationHitRate=" + meanCitationHitRate()
+                + ", refusalRate=" + refusalRate()
                 + ", failedCases=" + failedCases().stream()
                 .map(MedRetrievalBaselineCaseResult::caseName).toList() + '}';
     }
