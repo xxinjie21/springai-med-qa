@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Arrays;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -128,7 +129,7 @@ class SessionArchiveChecksumTest {
                 .hasMessageContaining("entries must not be null");
 
         SessionArchiveChecksum.Entry valid = entry("msg-1", 1L, "x");
-        assertThatThrownBy(() -> SessionArchiveChecksum.of(java.util.Arrays.asList(valid, null)))
+        assertThatThrownBy(() -> SessionArchiveChecksum.of(Arrays.asList(valid, null)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("null elements");
 

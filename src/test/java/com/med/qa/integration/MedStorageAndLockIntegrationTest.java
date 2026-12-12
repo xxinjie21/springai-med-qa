@@ -97,6 +97,8 @@ import org.springframework.jdbc.datasource.SimpleDriverDataSource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import com.mysql.cj.jdbc.Driver;
+import java.util.ArrayList;
 
 /**
  * End-to-end integration test of the consultation storage and lock chain, run against genuine
@@ -190,7 +192,7 @@ class MedStorageAndLockIntegrationTest {
         // "database exists". The H2-based mapper tests already migrate through the raw DataSource for
         // the same reason, and MedFlywayConfig applies the identical rule in production.
         DataSource migrationDs = new SimpleDriverDataSource(
-                new com.mysql.cj.jdbc.Driver(), rawUrl, mysql.getUsername(), mysql.getPassword());
+                new Driver(), rawUrl, mysql.getUsername(), mysql.getPassword());
         Flyway.configure().dataSource(migrationDs).locations("classpath:db/migration").load().migrate();
 
         Environment environment = new Environment("it", new JdbcTransactionFactory(), shardingDs);
@@ -444,7 +446,7 @@ class MedStorageAndLockIntegrationTest {
     void readsTheColdCopyOnceTheShardIsGone() throws Exception {
         String patientId = "patient-it-" + UUID.randomUUID();
         String sessionId = sessionService.createSession(TENANT, DEPT, patientId, "冷读路径").getSessionId();
-        List<ChatMessageDO> transcript = new java.util.ArrayList<>();
+        List<ChatMessageDO> transcript = new ArrayList<>();
         for (int turn = 1; turn <= 4; turn++) {
             ChatMessageDO message = turnMessage(sessionId, patientId, "第 " + turn + " 轮对话",
                     1_735_000_000_000L + turn * 1_000L);
@@ -487,7 +489,7 @@ class MedStorageAndLockIntegrationTest {
         // unaccountable. The read must refuse rather than answer with the hot row or an empty list.
         archiveMapper.insertManifestIfAbsent(new SessionArchiveManifestDO(sessionId, TENANT, DEPT,
                 patientId, 2, SessionArchiveChecksum.sha256Hex("unrelated".getBytes(
-                        java.nio.charset.StandardCharsets.UTF_8)), 1_735_000_000_000L));
+                        StandardCharsets.UTF_8)), 1_735_000_000_000L));
 
         BizException failure = assertThrows(BizException.class,
                 () -> transcriptService.read(TENANT, DEPT, sessionId));
@@ -504,7 +506,7 @@ class MedStorageAndLockIntegrationTest {
     void purgesACertifiedTranscriptsHotShard() throws Exception {
         String patientId = "patient-it-" + UUID.randomUUID();
         String sessionId = sessionService.createSession(TENANT, DEPT, patientId, "清理").getSessionId();
-        List<ChatMessageDO> transcript = new java.util.ArrayList<>();
+        List<ChatMessageDO> transcript = new ArrayList<>();
         for (int turn = 1; turn <= 4; turn++) {
             ChatMessageDO message = turnMessage(sessionId, patientId, "第 " + turn + " 轮对话",
                     1_735_000_000_000L + turn * 1_000L);
@@ -586,7 +588,7 @@ class MedStorageAndLockIntegrationTest {
     void dryRunVerifiesWithoutDeletingAnything() throws Exception {
         String patientId = "patient-it-" + UUID.randomUUID();
         String sessionId = sessionService.createSession(TENANT, DEPT, patientId, "演练").getSessionId();
-        List<ChatMessageDO> transcript = new java.util.ArrayList<>();
+        List<ChatMessageDO> transcript = new ArrayList<>();
         for (int turn = 1; turn <= 3; turn++) {
             ChatMessageDO message = turnMessage(sessionId, patientId, "第 " + turn + " 轮对话",
                     1_735_000_000_000L + turn * 1_000L);
@@ -676,7 +678,7 @@ class MedStorageAndLockIntegrationTest {
     void refusesToRestoreASessionWhoseHotRowsAreGone() throws Exception {
         String patientId = "patient-it-" + UUID.randomUUID();
         String sessionId = sessionService.createSession(TENANT, DEPT, patientId, "回收后不可搬回").getSessionId();
-        List<ChatMessageDO> transcript = new java.util.ArrayList<>();
+        List<ChatMessageDO> transcript = new ArrayList<>();
         for (int turn = 1; turn <= 2; turn++) {
             ChatMessageDO message = turnMessage(sessionId, patientId, "第 " + turn + " 轮对话",
                     1_735_000_000_000L + turn * 1_000L);
@@ -714,7 +716,7 @@ class MedStorageAndLockIntegrationTest {
     void purgeSkipsASessionWhoseLockIsHeldElsewhere() throws Exception {
         String patientId = "patient-it-" + UUID.randomUUID();
         String sessionId = sessionService.createSession(TENANT, DEPT, patientId, "锁被占用").getSessionId();
-        List<ChatMessageDO> transcript = new java.util.ArrayList<>();
+        List<ChatMessageDO> transcript = new ArrayList<>();
         for (int turn = 1; turn <= 3; turn++) {
             ChatMessageDO message = turnMessage(sessionId, patientId, "第 " + turn + " 轮对话",
                     1_735_000_000_000L + turn * 1_000L);
@@ -767,7 +769,7 @@ class MedStorageAndLockIntegrationTest {
     void reclaimsTheColdCopyARestoreOrphaned() throws Exception {
         String patientId = "patient-it-" + UUID.randomUUID();
         String sessionId = sessionService.createSession(TENANT, DEPT, patientId, "孤儿冷副本").getSessionId();
-        List<ChatMessageDO> transcript = new java.util.ArrayList<>();
+        List<ChatMessageDO> transcript = new ArrayList<>();
         for (int turn = 1; turn <= 3; turn++) {
             ChatMessageDO message = turnMessage(sessionId, patientId, "第 " + turn + " 轮对话",
                     1_735_000_000_000L + turn * 1_000L);
@@ -811,7 +813,7 @@ class MedStorageAndLockIntegrationTest {
     void neverTouchesACertifiedColdCopy() throws Exception {
         String patientId = "patient-it-" + UUID.randomUUID();
         String sessionId = sessionService.createSession(TENANT, DEPT, patientId, "证据不可删").getSessionId();
-        List<ChatMessageDO> transcript = new java.util.ArrayList<>();
+        List<ChatMessageDO> transcript = new ArrayList<>();
         for (int turn = 1; turn <= 2; turn++) {
             ChatMessageDO message = turnMessage(sessionId, patientId, "第 " + turn + " 轮对话",
                     1_735_000_000_000L + turn * 1_000L);
@@ -841,7 +843,7 @@ class MedStorageAndLockIntegrationTest {
     void refusesToReclaimACopyTheLiveTranscriptCannotAccountFor() throws Exception {
         String patientId = "patient-it-" + UUID.randomUUID();
         String sessionId = sessionService.createSession(TENANT, DEPT, patientId, "无法对账").getSessionId();
-        List<ChatMessageDO> transcript = new java.util.ArrayList<>();
+        List<ChatMessageDO> transcript = new ArrayList<>();
         for (int turn = 1; turn <= 2; turn++) {
             ChatMessageDO message = turnMessage(sessionId, patientId, "第 " + turn + " 轮对话",
                     1_735_000_000_000L + turn * 1_000L);
@@ -1042,7 +1044,7 @@ class MedStorageAndLockIntegrationTest {
 
     private static List<ArchivedMessageDO> coldCopy(String sessionId, String patientId,
                                                     List<ChatMessageDO> transcript) {
-        List<ArchivedMessageDO> rows = new java.util.ArrayList<>(transcript.size());
+        List<ArchivedMessageDO> rows = new ArrayList<>(transcript.size());
         for (ChatMessageDO message : transcript) {
             rows.add(new ArchivedMessageDO(sessionId, message.getMessageId(), TENANT, DEPT, patientId,
                     message.getCreatedAt(), 1_735_000_000_000L, codec.encodeMessage(message)));

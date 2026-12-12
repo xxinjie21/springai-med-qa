@@ -7,6 +7,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.actuate.health.Health;
 
 import java.util.Set;
+import org.mockito.Mockito;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -119,7 +120,7 @@ class MedStorageAlertMonitorTest {
 
         assertThat(monitor.evaluationCount()).isEqualTo(2L);
         // Twice, so the notifier can apply its own cooldown without the monitor having to remember.
-        verify(notifier, org.mockito.Mockito.times(2)).raise(eq(MedAlertSeverity.CRITICAL),
+        verify(notifier, Mockito.times(2)).raise(eq(MedAlertSeverity.CRITICAL),
                 eq(MedStorageAlertMonitor.STORAGE_DOWN),
                 eq(MedStorageHealthIndicator.MYSQL_COMPONENT), any());
     }
@@ -165,7 +166,7 @@ class MedStorageAlertMonitorTest {
 
         assertThat(monitor().checkNow()).containsExactlyInAnyOrder(
                 MedStorageHealthIndicator.MYSQL_COMPONENT, MedStorageHealthIndicator.REDIS_COMPONENT);
-        verify(notifier, org.mockito.Mockito.times(2)).raise(eq(MedAlertSeverity.CRITICAL),
+        verify(notifier, Mockito.times(2)).raise(eq(MedAlertSeverity.CRITICAL),
                 eq(MedStorageAlertMonitor.STORAGE_DOWN), any(), contains("no detail reported"));
     }
 

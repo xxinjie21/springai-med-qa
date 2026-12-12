@@ -23,6 +23,7 @@ import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import java.util.ArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -179,7 +180,7 @@ class AlertingStackConfigTest {
                 .compile("\\$\\{[A-Za-z_][A-Za-z0-9_]*:(?!-)[^}]*}")
                 .matcher(effective);
 
-        List<String> invalid = new java.util.ArrayList<>();
+        List<String> invalid = new ArrayList<>();
         while (matcher.find()) {
             invalid.add(matcher.group());
         }

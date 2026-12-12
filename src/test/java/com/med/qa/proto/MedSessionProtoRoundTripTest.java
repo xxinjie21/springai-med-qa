@@ -83,7 +83,7 @@ class MedSessionProtoRoundTripTest {
     @Test
     void chatMessage_parseFrom_rejectsMalformedBytes() {
         byte[] garbage = {0, 1, 2, 3, 4, (byte) 0xFF, (byte) 0xFE};
-        assertThrows(com.google.protobuf.InvalidProtocolBufferException.class,
+        assertThrows(InvalidProtocolBufferException.class,
                 () -> ChatMessage.parseFrom(garbage));
     }
 

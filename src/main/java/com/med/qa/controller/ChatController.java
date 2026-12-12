@@ -30,6 +30,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import org.springframework.util.Assert;
 
 /**
  * Server-Sent Events endpoint for streaming AI consultation.
@@ -89,8 +91,8 @@ public class ChatController {
      * @throws NullPointerException if an argument is {@code null}
      */
     public ChatController(ChatStreamService chatStreamService, MedChatStreamProperties streamProperties) {
-        org.springframework.util.Assert.notNull(chatStreamService, "chatStreamService must not be null");
-        org.springframework.util.Assert.notNull(streamProperties, "streamProperties must not be null");
+        Assert.notNull(chatStreamService, "chatStreamService must not be null");
+        Assert.notNull(streamProperties, "streamProperties must not be null");
         this.chatStreamService = chatStreamService;
         this.streamProperties = streamProperties;
     }
@@ -117,10 +119,10 @@ public class ChatController {
                     + "API key; identity fields in the body are only cross-checked against it and a "
                     + "contradiction is refused with 403. A malformed request is rejected with a single SSE "
                     + "error event and HTTP 400 before the stream opens.")
-    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
+    @ApiResponse(responseCode = "403",
             description = "The request claims a tenant/department/patient the caller is not "
                     + "authenticated for, or the session belongs to another patient")
-    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+    @ApiResponse(responseCode = "404",
             description = "The session does not exist in the caller's tenant/department")
     public SseEmitter streamConsultation(@RequestBody ChatStreamRequest request, HttpServletResponse response) {
         Flux<String> content;

@@ -15,6 +15,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.Duration;
+import com.med.qa.alert.MedAlert;
+import com.med.qa.alert.MedAlertSeverity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -56,8 +58,8 @@ class MedAlertConfigTest {
             MeterRegistry registry = context.getBean(MeterRegistry.class);
             MedAlertSink metricsSink = (MedAlertSink) context.getBean(MedAlertConfig.METRICS_SINK);
 
-            metricsSink.publish(com.med.qa.alert.MedAlert.of(
-                    com.med.qa.alert.MedAlertSeverity.CRITICAL, "storage-down", "mysql", "down"));
+            metricsSink.publish(MedAlert.of(
+                    MedAlertSeverity.CRITICAL, "storage-down", "mysql", "down"));
 
             assertThat(registry.get(MetricsMedAlertSink.ALERT_COUNTER).counter().count()).isEqualTo(1.0d);
         });
@@ -76,7 +78,7 @@ class MedAlertConfigTest {
                     assertThat(properties.getCheckInterval()).isEqualTo(Duration.ofSeconds(15));
                     assertThat(properties.isDeduplicationEnabled()).isFalse();
                     assertThat(properties.getMinimumSeverity())
-                            .isEqualTo(com.med.qa.alert.MedAlertSeverity.WARNING);
+                            .isEqualTo(MedAlertSeverity.WARNING);
                     assertThat(properties.getKeyPrefix()).isEqualTo("med:alert:test:");
                 });
     }

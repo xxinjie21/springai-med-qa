@@ -33,6 +33,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import java.util.concurrent.TimeUnit;
+import org.mockito.Mockito;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -115,8 +117,8 @@ class MedSessionPurgeServiceTest {
         codec = new ProtoMessageCodec();
 
         when(redissonClient.getLock(anyString())).thenReturn(lock);
-        when(lock.tryLock(anyLong(), any(java.util.concurrent.TimeUnit.class))).thenReturn(true);
-        when(lock.tryLock(anyLong(), anyLong(), any(java.util.concurrent.TimeUnit.class)))
+        when(lock.tryLock(anyLong(), any(TimeUnit.class))).thenReturn(true);
+        when(lock.tryLock(anyLong(), anyLong(), any(TimeUnit.class)))
                 .thenReturn(true);
         when(lock.isHeldByCurrentThread()).thenReturn(true);
 
@@ -219,7 +221,7 @@ class MedSessionPurgeServiceTest {
 
         service.purgeOnce();
 
-        org.mockito.InOrder order = org.mockito.Mockito.inOrder(messageMapper, sessionMapper);
+        InOrder order = Mockito.inOrder(messageMapper, sessionMapper);
         order.verify(messageMapper).deleteBySessionId(sessionId);
         order.verify(sessionMapper).markPurged(sessionId, SessionStatus.ARCHIVED, NOW);
     }
@@ -541,7 +543,7 @@ class MedSessionPurgeServiceTest {
     @Test
     @DisplayName("a replica that does not get the mutex does not read a single row")
     void lockHeldElsewhereSkipsTheRun() throws InterruptedException {
-        when(lock.tryLock(anyLong(), anyLong(), any(java.util.concurrent.TimeUnit.class)))
+        when(lock.tryLock(anyLong(), anyLong(), any(TimeUnit.class)))
                 .thenReturn(false);
 
         SessionPurgeReport report = service.purgeOnce();
@@ -557,7 +559,7 @@ class MedSessionPurgeServiceTest {
     @Test
     @DisplayName("an unreachable Redis propagates instead of degrading to an unlocked purge")
     void unreachableRedisPropagates() throws InterruptedException {
-        when(lock.tryLock(anyLong(), anyLong(), any(java.util.concurrent.TimeUnit.class)))
+        when(lock.tryLock(anyLong(), anyLong(), any(TimeUnit.class)))
                 .thenThrow(new RedisException("connection refused"));
 
         assertThatThrownBy(() -> service.purgeOnce())
@@ -575,14 +577,14 @@ class MedSessionPurgeServiceTest {
 
         service.purgeOnce();
 
-        verify(lock).tryLock(anyLong(), any(java.util.concurrent.TimeUnit.class));
-        verify(lock, never()).tryLock(anyLong(), anyLong(), any(java.util.concurrent.TimeUnit.class));
+        verify(lock).tryLock(anyLong(), any(TimeUnit.class));
+        verify(lock, never()).tryLock(anyLong(), anyLong(), any(TimeUnit.class));
     }
 
     @Test
     @DisplayName("an interrupted acquisition restores the interrupt flag and fails as INTERNAL_ERROR")
     void interruptedAcquisitionIsReported() throws InterruptedException {
-        when(lock.tryLock(anyLong(), anyLong(), any(java.util.concurrent.TimeUnit.class)))
+        when(lock.tryLock(anyLong(), anyLong(), any(TimeUnit.class)))
                 .thenThrow(new InterruptedException("shutdown"));
 
         assertThatThrownBy(() -> service.purgeOnce())

@@ -120,11 +120,9 @@ class ShardingRuleConfigTest {
     @Test
     @DisplayName("the JDBC url carries a JAVA charset name, never a MySQL one")
     void jdbcUrlCharacterEncodingIsAJavaCharset() throws IOException {
-        // Found by the D33 container smoke test: `characterEncoding=utf8mb4` is a MySQL server
-        // charset, not a Java one, so Connector/J throws
-        // java.io.UnsupportedEncodingException: utf8mb4 while building the Hikari pool and the whole
-        // service is unable to reach MySQL -- in every environment. Only a real boot exposes it, so
-        // the value is asserted to be resolvable by java.nio.charset.
+        // D33 容器冒烟测试发现：`characterEncoding=utf8mb4` 是 MySQL 服务端字符集，不是 Java 字符集；
+        // Connector/J 建连时会抛出 `UnsupportedEncodingException`，导致服务在所有环境都无法连接 MySQL。
+        // 只有真实启动能暴露它，所以这里断言取值可由 `java.nio.charset` 解析。
         Map<String, Object> root = loadYaml(MAIN_CONFIG);
         @SuppressWarnings("unchecked")
         Map<String, Object> medDs = (Map<String, Object>)

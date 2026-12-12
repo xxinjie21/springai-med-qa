@@ -23,6 +23,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import reactor.core.publisher.Flux;
 
 import java.util.function.Consumer;
+import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -340,7 +341,7 @@ class ChatStreamServiceTest {
             // instantiation failure. Without the catch this escaped as a bean-creation stack trace.
             stubWritableSession();
             when(builderProvider.getIfAvailable())
-                    .thenThrow(new org.springframework.beans.factory.NoSuchBeanDefinitionException("ChatModel"));
+                    .thenThrow(new NoSuchBeanDefinitionException("ChatModel"));
             ChatStreamRequest request =
                     new ChatStreamRequest(TENANT, DEPT, SESSION, null, "q", null, null);
 

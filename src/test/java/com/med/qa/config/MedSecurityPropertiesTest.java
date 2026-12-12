@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import com.med.qa.security.MedApiKey;
 
 /**
  * Unit tests of {@link MedSecurityProperties}: defaults, toggles and validation.
@@ -71,8 +72,8 @@ class MedSecurityPropertiesTest {
         @Test
         @DisplayName("a populated keys map is retained")
         void retainsKeys() {
-            Map<String, com.med.qa.security.MedApiKey> keys = new LinkedHashMap<>();
-            keys.put("k", new com.med.qa.security.MedApiKey());
+            Map<String, MedApiKey> keys = new LinkedHashMap<>();
+            keys.put("k", new MedApiKey());
             properties.setKeys(keys);
             assertThat(properties.getKeys()).containsKey("k");
         }

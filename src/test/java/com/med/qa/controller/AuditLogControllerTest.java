@@ -26,6 +26,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 
 /**
  * Unit tests of the audit-review REST controller.
@@ -70,7 +71,7 @@ class AuditLogControllerTest {
         @Test
         @DisplayName("returns the page mapped to response DTOs")
         void listsEntries() {
-            when(auditLogService.review(org.mockito.ArgumentMatchers.any()))
+            when(auditLogService.review(ArgumentMatchers.any()))
                     .thenReturn(PageResult.of(1, 20, 42L,
                             List.of(entry("a-1", 1_700_000_000_000L))));
 
@@ -89,7 +90,7 @@ class AuditLogControllerTest {
         @Test
         @DisplayName("forwards every filter and the time window into the query object")
         void forwardsFilters() {
-            when(auditLogService.review(org.mockito.ArgumentMatchers.any()))
+            when(auditLogService.review(ArgumentMatchers.any()))
                     .thenReturn(PageResult.of(1, 20, 0L, List.of()));
 
             controller.list(TENANT, DEPT, "staff-42", "SESSION_CLOSE", AuditOutcome.FAILURE,
@@ -112,7 +113,7 @@ class AuditLogControllerTest {
         @Test
         @DisplayName("an omitted filter set reaches the service as nulls with page 1")
         void defaultsToWholeDepartmentFirstPage() {
-            when(auditLogService.review(org.mockito.ArgumentMatchers.any()))
+            when(auditLogService.review(ArgumentMatchers.any()))
                     .thenReturn(PageResult.of(1, 20, 0L, List.of()));
 
             controller.list(TENANT, DEPT, null, null, null, null, null, 1, null);

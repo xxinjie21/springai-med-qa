@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.boot.SpringApplication;
 
 /**
  * Unit tests for {@link MedQaApplication#main(String[])} that do not require any
@@ -34,7 +35,7 @@ class MedQaApplicationMainTest {
     @Test
     void mainRejectsInvalidPortProperty() {
         assertThrows(Exception.class, () -> {
-            try (ConfigurableApplicationContext ctx = org.springframework.boot.SpringApplication.run(
+            try (ConfigurableApplicationContext ctx = SpringApplication.run(
                     MedQaApplication.class,
                     "--spring.main.web-application-type=servlet",
                     "--server.port=not-a-number",
@@ -45,7 +46,7 @@ class MedQaApplicationMainTest {
     }
 
     private ConfigurableApplicationContext startNonWeb() {
-        return org.springframework.boot.SpringApplication.run(
+        return SpringApplication.run(
                 MedQaApplication.class,
                 "--spring.main.web-application-type=none",
                 "--spring.main.banner-mode=off",

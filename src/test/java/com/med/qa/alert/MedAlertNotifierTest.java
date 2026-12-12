@@ -8,6 +8,8 @@ import org.redisson.api.RedissonClient;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import org.mockito.InOrder;
+import org.mockito.Mockito;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -172,7 +174,7 @@ class MedAlertNotifierTest {
         verify(dedupeMap).putIfAbsent(eq("storage-down:mysql"), anyLong(),
                 eq(Duration.ofMinutes(7).toMillis()), eq(TimeUnit.MILLISECONDS));
         // The order is the contract: recording first would mark a delivery that may still fail.
-        org.mockito.InOrder order = inOrder(firstSink, dedupeMap);
+        InOrder order = inOrder(firstSink, dedupeMap);
         order.verify(firstSink).publish(ALERT);
         order.verify(dedupeMap).putIfAbsent(anyString(), anyLong(), anyLong(), any(TimeUnit.class));
     }
@@ -183,9 +185,9 @@ class MedAlertNotifierTest {
         MedAlertProperties properties = new MedAlertProperties();
         when(redissonClient.<String, Long>getMapCache(anyString())).thenReturn(dedupeMap);
         when(dedupeMap.containsKey(anyString())).thenReturn(false);
-        org.mockito.Mockito.doThrow(new IllegalStateException("boom"))
+        Mockito.doThrow(new IllegalStateException("boom"))
                 .when(firstSink).publish(any(MedAlert.class));
-        org.mockito.Mockito.doThrow(new IllegalStateException("boom"))
+        Mockito.doThrow(new IllegalStateException("boom"))
                 .when(secondSink).publish(any(MedAlert.class));
 
         MedAlertNotifier notifier = notifier(properties);
@@ -266,7 +268,7 @@ class MedAlertNotifierTest {
     void failingSinkIsIsolated() {
         MedAlertProperties properties = new MedAlertProperties();
         properties.setCooldown(Duration.ZERO);
-        org.mockito.Mockito.doThrow(new IllegalStateException("collector down"))
+        Mockito.doThrow(new IllegalStateException("collector down"))
                 .when(firstSink).publish(any(MedAlert.class));
 
         assertThat(notifier(properties).raise(ALERT)).isTrue();
@@ -279,9 +281,9 @@ class MedAlertNotifierTest {
     void allSinksFailingIsReported() {
         MedAlertProperties properties = new MedAlertProperties();
         properties.setCooldown(Duration.ZERO);
-        org.mockito.Mockito.doThrow(new IllegalStateException("boom"))
+        Mockito.doThrow(new IllegalStateException("boom"))
                 .when(firstSink).publish(any(MedAlert.class));
-        org.mockito.Mockito.doThrow(new IllegalStateException("boom"))
+        Mockito.doThrow(new IllegalStateException("boom"))
                 .when(secondSink).publish(any(MedAlert.class));
 
         assertThat(notifier(properties).raise(ALERT)).isFalse();

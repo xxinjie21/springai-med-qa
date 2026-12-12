@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import java.time.Instant;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -88,7 +90,7 @@ class MedAlertSinkTest {
         assertThat(registry.get(MetricsMedAlertSink.LAST_ALERT_GAUGE).gauge().value()).isZero();
 
         MedAlert alert = new MedAlert(MedAlertSeverity.WARNING, "slow", "redis", "slow",
-                java.time.Instant.ofEpochSecond(1_700_000_000L), java.util.Map.of());
+                Instant.ofEpochSecond(1_700_000_000L), Map.of());
         sink.publish(alert);
 
         assertThat(sink.lastAlertEpochSeconds()).isEqualTo(1_700_000_000L);

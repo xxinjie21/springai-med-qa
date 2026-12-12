@@ -21,6 +21,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
+import org.mockito.Mockito;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -169,7 +170,7 @@ class SessionLockServiceTest {
         service.runLocked(session(), executions::incrementAndGet);
 
         assertThat(executions).hasValue(2);
-        verify(lock, org.mockito.Mockito.times(2)).unlock();
+        verify(lock, Mockito.times(2)).unlock();
     }
 
     // ------------------------------------------------------------------ failure paths
@@ -364,7 +365,7 @@ class SessionLockServiceTest {
                 .thenAnswer(invocation -> delegate.tryLock(
                         invocation.getArgument(0), invocation.getArgument(1)));
         when(rLock.isHeldByCurrentThread()).thenAnswer(invocation -> delegate.isHeldByCurrentThread());
-        org.mockito.Mockito.doAnswer(invocation -> {
+        Mockito.doAnswer(invocation -> {
             delegate.unlock();
             return null;
         }).when(rLock).unlock();

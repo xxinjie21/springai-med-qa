@@ -11,6 +11,7 @@ import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import org.mockito.Mockito;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -154,7 +155,7 @@ class MedStorageHealthIndicatorTest {
 
         indicator().health();
 
-        org.mockito.Mockito.verify(statement).execute(MedStorageHealthIndicator.VALIDATION_QUERY);
+        Mockito.verify(statement).execute(MedStorageHealthIndicator.VALIDATION_QUERY);
     }
 
     @Test

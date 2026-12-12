@@ -26,6 +26,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.SimpleDriverDataSource;
+import java.util.function.Function;
+import org.apache.shardingsphere.driver.ShardingSphereDriver;
+import org.h2.Driver;
 
 /**
  * End-to-end verification of the two retention statements {@link AuditLogMapper} gained in D55,
@@ -68,9 +71,9 @@ class AuditLogRetentionMapperShardingTest {
 
     @BeforeAll
     static void setUp() throws Exception {
-        DataSource rawH2Ds = new SimpleDriverDataSource(new org.h2.Driver(), H2_URL, "sa", "");
+        DataSource rawH2Ds = new SimpleDriverDataSource(new Driver(), H2_URL, "sa", "");
         DataSource shardingDs = new SimpleDriverDataSource(
-                new org.apache.shardingsphere.driver.ShardingSphereDriver(), SHARDING_URL);
+                new ShardingSphereDriver(), SHARDING_URL);
 
         // Flyway runs against the raw H2 schema (the same in-memory database the ShardingSphere data
         // source points at), so V1..V7 are the production scripts - V7 included.
@@ -225,7 +228,7 @@ class AuditLogRetentionMapperShardingTest {
         }
     }
 
-    private static <T> T inAudit(java.util.function.Function<AuditLogMapper, T> action) {
+    private static <T> T inAudit(Function<AuditLogMapper, T> action) {
         try (SqlSession sql = sqlSessionFactory.openSession(true)) {
             return action.apply(sql.getMapper(AuditLogMapper.class));
         }

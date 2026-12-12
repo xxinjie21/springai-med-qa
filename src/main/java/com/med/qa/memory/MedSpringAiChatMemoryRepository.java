@@ -147,19 +147,16 @@ public class MedSpringAiChatMemoryRepository implements ChatMemoryRepository {
     }
 
     /**
-     * Merges the given window into the session's durable transcript. Each message is converted to a
-     * {@link ChatMessageDO}; existing message ids are reused and new ids are minted on demand.
-     * Nothing is deleted: messages that have scrolled out of the window remain stored.
+     * 将给定窗口合并到会话的持久化完整记录。每条消息转换为 {@link ChatMessageDO}；
+     * 已有消息 id 复用，缺失 id 按需生成。不会删除滚出窗口的历史消息。
      *
-     * <p>The write is serialized across instances through the session's Redisson lock.</p>
+     * <p>通过会话级 Redisson 锁串行化跨实例写入。</p>
      *
-     * @param conversationId must decode to {@code tenantId:deptId:sessionId}
-     * @param messages       the new full window, must not be {@code null}
-     * @throws IllegalArgumentException if the conversation id is malformed or {@code messages} is
-     *                                  {@code null}
-     * @throws com.med.qa.common.exception.BizException {@code SESSION_LOCKED} when another request
-     *                                  is writing the same session, {@code STORAGE_ERROR} when
-     *                                  neither storage tier can be updated
+     * @param conversationId 必须可解码为 {@code tenantId:deptId:sessionId}
+     * @param messages       新的完整窗口，不能为 {@code null}
+     * @throws IllegalArgumentException 会话 id 格式错误或 {@code messages} 为 {@code null}
+     * @throws BizException {@code SESSION_LOCKED} 表示其他请求正在写同一会话；
+     *                      {@code STORAGE_ERROR} 表示两个存储层都无法更新
      */
     @Override
     public void saveAll(String conversationId, List<Message> messages) {

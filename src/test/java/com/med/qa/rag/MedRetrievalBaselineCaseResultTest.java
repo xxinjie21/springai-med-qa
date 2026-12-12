@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
+import org.assertj.core.data.Offset;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -144,7 +145,7 @@ class MedRetrievalBaselineCaseResultTest {
 
         assertThat(result.passed()).isTrue();
         assertThat(result.firstHitRank()).isEqualTo(3);
-        assertThat(result.reciprocalRank()).isCloseTo(1.0d / 3.0d, org.assertj.core.data.Offset.offset(1e-9));
+        assertThat(result.reciprocalRank()).isCloseTo(1.0d / 3.0d, Offset.offset(1e-9));
     }
 
     @Test

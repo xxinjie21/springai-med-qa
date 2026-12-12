@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -102,7 +103,7 @@ class DockerPublishWorkflowConfigTest {
         // Collect the `uses:` references from every step for action assertions.
         List<String> uses = steps.stream()
                 .map(s -> (String) s.get("uses"))
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .toList();
 
         assertThat(uses).anyMatch(u -> u.startsWith("docker/login-action@"));

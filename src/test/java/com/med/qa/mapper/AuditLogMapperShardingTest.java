@@ -26,6 +26,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.SimpleDriverDataSource;
+import org.apache.shardingsphere.driver.ShardingSphereDriver;
+import org.h2.Driver;
 
 /**
  * End-to-end verification of the MyBatis {@link AuditLogMapper} against the ShardingSphere-JDBC
@@ -52,9 +54,9 @@ class AuditLogMapperShardingTest {
 
     @BeforeAll
     static void setUp() throws Exception {
-        DataSource rawH2Ds = new SimpleDriverDataSource(new org.h2.Driver(), H2_URL, "sa", "");
+        DataSource rawH2Ds = new SimpleDriverDataSource(new Driver(), H2_URL, "sa", "");
         DataSource shardingDs = new SimpleDriverDataSource(
-                new org.apache.shardingsphere.driver.ShardingSphereDriver(), SHARDING_URL);
+                new ShardingSphereDriver(), SHARDING_URL);
 
         // Flyway runs against the raw H2 schema (the same in-memory database the ShardingSphere data
         // source points at), validating the production V1 + V2 + V3 DDL without MySQL.

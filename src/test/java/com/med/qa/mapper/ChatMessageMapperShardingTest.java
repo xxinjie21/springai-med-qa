@@ -33,6 +33,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.SimpleDriverDataSource;
+import org.apache.shardingsphere.driver.ShardingSphereDriver;
+import org.h2.Driver;
 
 /**
  * End-to-end verification of the MyBatis {@link ChatMessageMapper} over the ShardingSphere-JDBC
@@ -64,9 +66,9 @@ class ChatMessageMapperShardingTest {
 
     @BeforeAll
     static void setUp() throws Exception {
-        DataSource rawH2Ds = new SimpleDriverDataSource(new org.h2.Driver(), H2_URL, "sa", "");
+        DataSource rawH2Ds = new SimpleDriverDataSource(new Driver(), H2_URL, "sa", "");
         shardingDs = new SimpleDriverDataSource(
-                new org.apache.shardingsphere.driver.ShardingSphereDriver(), SHARDING_URL);
+                new ShardingSphereDriver(), SHARDING_URL);
 
         // Flyway creates the 16 physical shards on the raw H2 schema (the same in-memory database the
         // ShardingSphere data source points at), validating the production DDL without MySQL.

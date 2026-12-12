@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -236,7 +237,7 @@ class MedSessionRestoreServiceTest {
             stubArchivedSession();
             when(archiveMapper.selectManifest(SESSION))
                     .thenReturn(manifest(SessionArchiveChecksum.sha256Hex(
-                            "unrelated".getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+                            "unrelated".getBytes(StandardCharsets.UTF_8))));
             when(messageMapper.selectTranscriptBySessionId(SESSION)).thenReturn(transcript);
 
             assertThatThrownBy(() -> service.restore(TENANT, DEPT, SESSION))

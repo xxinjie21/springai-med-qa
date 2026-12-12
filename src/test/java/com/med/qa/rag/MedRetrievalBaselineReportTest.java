@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
+import org.assertj.core.data.Offset;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -65,10 +66,10 @@ class MedRetrievalBaselineReportTest {
 
         // 1.0, 0.5 and the vacuous 1.0 of the negative case
         assertThat(report.meanRecall()).isCloseTo(2.5d / 3.0d,
-                org.assertj.core.data.Offset.offset(1e-9));
+                Offset.offset(1e-9));
         // only the two cases that expected something contribute a reciprocal rank
         assertThat(report.meanReciprocalRank()).isCloseTo(1.0d,
-                org.assertj.core.data.Offset.offset(1e-9));
+                Offset.offset(1e-9));
     }
 
     @Test
@@ -82,7 +83,7 @@ class MedRetrievalBaselineReportTest {
 
         double buriedNdcg = 1.0d / (Math.log(3) / Math.log(2));
         assertThat(report.meanNdcgAtK(10)).isCloseTo((1.0d + buriedNdcg) / 2.0d,
-                org.assertj.core.data.Offset.offset(1e-9));
+                Offset.offset(1e-9));
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> report.meanNdcgAtK(0))
                 .withMessageContaining("k must be positive");
@@ -113,7 +114,7 @@ class MedRetrievalBaselineReportTest {
 
         // (1.0 + 1/3) / 2: the negative case has no citation to hit and does not contribute.
         assertThat(report.meanCitationHitRate()).isCloseTo((1.0d + 1.0d / 3.0d) / 2.0d,
-                org.assertj.core.data.Offset.offset(1e-9));
+                Offset.offset(1e-9));
     }
 
     @Test

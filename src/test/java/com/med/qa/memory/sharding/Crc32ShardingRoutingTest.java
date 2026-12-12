@@ -18,6 +18,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Assertions;
 
 /**
  * End-to-end verification that ShardingSphere-JDBC, driven only by YAML plus the
@@ -191,7 +192,7 @@ class Crc32ShardingRoutingTest {
         String messageId = UUID.randomUUID().toString();
         try (Connection connection = DriverManager.getConnection(SHARDING_URL)) {
             insertMessage(connection, messageId, sessionId);
-            SQLException ex = org.junit.jupiter.api.Assertions.assertThrows(SQLException.class,
+            SQLException ex = Assertions.assertThrows(SQLException.class,
                     () -> insertMessage(connection, messageId, sessionId));
             assertTrue(ex.getMessage().toLowerCase().contains("unique")
                             || ex.getMessage().toLowerCase().contains("duplicate")

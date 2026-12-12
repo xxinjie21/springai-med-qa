@@ -10,6 +10,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.io.InputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -288,7 +289,7 @@ class MedRetrievalBaselineLoaderTest {
                 .isThrownBy(() -> LOADER.load((Resource) null))
                 .withMessageContaining("resource must not be null");
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> LOADER.load((java.io.InputStream) null))
+                .isThrownBy(() -> LOADER.load((InputStream) null))
                 .withMessageContaining("inputStream must not be null");
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new MedRetrievalBaselineLoader(null))

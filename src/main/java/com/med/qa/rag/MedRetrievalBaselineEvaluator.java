@@ -1,5 +1,6 @@
 package com.med.qa.rag;
 
+import com.med.qa.common.exception.BizException;
 import org.springframework.ai.document.Document;
 
 import java.util.List;
@@ -97,13 +98,12 @@ public class MedRetrievalBaselineEvaluator {
     }
 
     /**
-     * Runs one case through the production retrieval path and returns the identifiers it ranked.
+     * 通过生产检索链路执行单个用例，返回按相关性排序的结果。
      *
-     * @param baselineCase case to run, must not be {@code null}
-     * @return the returned document identifiers, best first, never {@code null}
-     * @throws IllegalArgumentException if {@code baselineCase} is {@code null}
-     * @throws com.med.qa.common.exception.BizException as documented by
-     *                                               {@link MedRetrievalService#search(MedRetrievalQuery)}
+     * @param baselineCase 用例，不能为 {@code null}
+     * @return 按相关性从高到低排列的文档 id，永不为 {@code null}
+     * @throws IllegalArgumentException {@code baselineCase} 为 {@code null}
+     * @throws BizException {@link MedRetrievalService#search(MedRetrievalQuery)} 已声明的失败
      */
     public List<String> retrieve(MedRetrievalBaselineCase baselineCase) {
         if (baselineCase == null) {

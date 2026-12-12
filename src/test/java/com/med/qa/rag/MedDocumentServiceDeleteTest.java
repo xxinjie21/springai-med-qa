@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
+import org.mockito.Mockito;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -84,7 +85,7 @@ class MedDocumentServiceDeleteTest {
                     .isInstanceOf(BizException.class)
                     .extracting(ex -> ((BizException) ex).getErrorCode())
                     .isEqualTo(ErrorCode.BAD_REQUEST);
-            verify(vectorStore, org.mockito.Mockito.never()).delete(any(Filter.Expression.class));
+            verify(vectorStore, Mockito.never()).delete(any(Filter.Expression.class));
         }
     }
 

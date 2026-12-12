@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Reads a {@link MedRetrievalBaseline} from its JSON representation.
@@ -227,7 +228,7 @@ public class MedRetrievalBaselineLoader {
             String field = names.next();
             if (!allowed.contains(field)) {
                 throw new IllegalArgumentException(path + " declares unknown field '" + field
-                        + "'; allowed fields are " + new java.util.TreeSet<>(allowed));
+                        + "'; allowed fields are " + new TreeSet<>(allowed));
             }
         }
     }

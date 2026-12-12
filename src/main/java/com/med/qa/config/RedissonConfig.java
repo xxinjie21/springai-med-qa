@@ -3,6 +3,7 @@ package com.med.qa.config;
 import com.med.qa.memory.lock.MedLockProperties;
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
+import org.redisson.client.RedisConnectionException;
 import org.redisson.config.Config;
 import org.redisson.config.SingleServerConfig;
 import org.springframework.boot.autoconfigure.data.redis.RedisProperties;
@@ -13,6 +14,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.util.StringUtils;
 
 import java.time.Duration;
+import java.util.function.IntConsumer;
 
 /**
  * Redisson client wiring, backing the distributed session lock (and, from D25 on, the annotation
@@ -43,17 +45,15 @@ public class RedissonConfig {
     public static final String SSL_SCHEME = "rediss://";
 
     /**
-     * Creates the shared Redisson client.
+     * 创建共享 Redisson 客户端。
      *
-     * <p>Declared {@link Lazy}: {@code Redisson.create} connects eagerly and would fail a
-     * middleware-less startup. Injection points must therefore also be annotated {@code @Lazy} so
-     * Spring hands them a proxy instead of forcing instantiation.</p>
+     * <p>类上与注入点都使用延迟加载：{@code Redisson.create} 会立即连接，
+     * 没有中间件时不能让应用启动或单测失败；首次真正使用时才建立连接。</p>
      *
-     * @param redisProperties Boot's {@code spring.data.redis.*} settings, must not be {@code null}
-     * @param lockProperties  {@code med.lock.*} settings supplying the watchdog period, must not be
-     *                        {@code null}
-     * @return a connected Redisson client, never {@code null}
-     * @throws org.redisson.client.RedisConnectionException if Redis is unreachable on first use
+     * @param redisProperties Spring Boot {@code spring.data.redis.*} 配置，不能为 {@code null}
+     * @param lockProperties  {@code med.lock.*} 配置，提供 watchdog 周期，不能为 {@code null}
+     * @return 已连接的 Redis 客户端，永不为 {@code null}
+     * @throws RedisConnectionException Redis 在首次使用时不可达
      */
     @Bean(name = REDISSON_CLIENT, destroyMethod = "shutdown")
     @Lazy
@@ -111,7 +111,7 @@ public class RedissonConfig {
         return config;
     }
 
-    private static void applyIfPositive(Duration duration, java.util.function.IntConsumer setter) {
+    private static void applyIfPositive(Duration duration, IntConsumer setter) {
         if (duration != null && !duration.isZero() && !duration.isNegative()) {
             setter.accept((int) duration.toMillis());
         }

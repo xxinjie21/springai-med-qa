@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.SerializerProvider;
 import com.med.qa.privacy.annotation.Desensitize;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -29,7 +30,7 @@ class DesensitizeSerializerTest {
 
         new DesensitizeSerializer(MaskType.PHONE).serialize("13812345678", generator, provider);
 
-        verify(generator).writeString(org.mockito.ArgumentMatchers.argThat(
+        verify(generator).writeString(ArgumentMatchers.argThat(
                 (String s) -> s.startsWith("138") && s.contains("****")));
     }
 

@@ -33,6 +33,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
+import org.apache.shardingsphere.driver.ShardingSphereDriver;
+import org.h2.Driver;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -83,9 +85,9 @@ class SessionArchiveMapperShardingTest {
 
     @BeforeAll
     static void setUp() throws Exception {
-        DataSource rawH2Ds = new SimpleDriverDataSource(new org.h2.Driver(), H2_URL, "sa", "");
+        DataSource rawH2Ds = new SimpleDriverDataSource(new Driver(), H2_URL, "sa", "");
         DataSource shardingDs = new SimpleDriverDataSource(
-                new org.apache.shardingsphere.driver.ShardingSphereDriver(), SHARDING_URL);
+                new ShardingSphereDriver(), SHARDING_URL);
 
         // Flyway runs against the raw H2 schema - the same in-memory database the ShardingSphere data
         // source points at - so V1..V5 (including the D48 cold tables) are the production scripts.

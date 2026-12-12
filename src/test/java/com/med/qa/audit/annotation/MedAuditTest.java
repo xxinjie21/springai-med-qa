@@ -10,6 +10,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.reflect.Method;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import java.lang.annotation.Target;
 
 /**
  * Metadata tests for the {@link MedAudit} annotation: it must survive to runtime, target methods only,
@@ -33,7 +34,7 @@ class MedAuditTest {
         assertNotNull(retention);
         assertEquals(RetentionPolicy.RUNTIME, retention.value());
 
-        ElementType[] targets = annotation.annotationType().getAnnotation(java.lang.annotation.Target.class).value();
+        ElementType[] targets = annotation.annotationType().getAnnotation(Target.class).value();
         boolean targetsMethods = false;
         for (ElementType type : targets) {
             if (type == ElementType.METHOD) {

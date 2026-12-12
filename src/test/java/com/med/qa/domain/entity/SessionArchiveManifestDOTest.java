@@ -2,6 +2,7 @@ package com.med.qa.domain.entity;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -56,7 +57,7 @@ class SessionArchiveManifestDOTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("64-character lower-case hex");
         assertThatThrownBy(() -> new SessionArchiveManifestDO("session-1", "tenant-1", "dept-cardiology",
-                "patient-1", 1, DIGEST.toUpperCase(java.util.Locale.ROOT), 1L))
+                "patient-1", 1, DIGEST.toUpperCase(Locale.ROOT), 1L))
                 .as("the digest is defined in lower case, so an upper-case one would never compare equal")
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new SessionArchiveManifestDO("session-1", "tenant-1", "dept-cardiology",

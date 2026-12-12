@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -115,7 +116,7 @@ class MedDocumentRequestTest {
                 .withMessageContaining("title");
 
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> MedDocumentRequest.of("text", SCOPE, Map.of("tags", java.util.List.of("a"))))
+                .isThrownBy(() -> MedDocumentRequest.of("text", SCOPE, Map.of("tags", List.of("a"))))
                 .withMessageContaining("string, number or boolean");
     }
 
