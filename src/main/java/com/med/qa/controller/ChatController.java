@@ -5,9 +5,13 @@ import com.med.qa.common.exception.ErrorCode;
 import com.med.qa.config.MedChatStreamProperties;
 import com.med.qa.controller.dto.ChatStreamRequest;
 import com.med.qa.common.ratelimit.annotation.RateLimit;
+import com.med.qa.rag.MedSourceReference;
 import com.med.qa.security.MedSecurityContext;
 import com.med.qa.security.annotation.RequireDept;
+import com.med.qa.service.ChatStreamEvent;
 import com.med.qa.service.ChatStreamService;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
@@ -16,6 +20,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.lang.Nullable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -37,11 +43,12 @@ import org.springframework.util.Assert;
  * Server-Sent Events endpoint for streaming AI consultation.
  *
  * <p>A {@code POST} opens a {@code text/event-stream} and pushes the assistant's answer chunk by
- * chunk. A heartbeat comment is pushed on a fixed cadence so proxies and the browser keep a slow or
- * quiet connection open; the connection is closed cleanly when the model finishes, errors, or the
- * client disappears. On client disconnect the underlying reactor subscription is disposed and the
- * heartbeat scheduler is shut down, so a dropped connection never leaves a dangling model call or a
- * stuck timer behind.</p>
+ * chunk. When the RAG advisor retrieved context documents, a single {@code sources} event carrying
+ * them as a JSON array is sent before the first answer chunk. A heartbeat comment is pushed on a
+ * fixed cadence so proxies and the browser keep a slow or quiet connection open; the connection is
+ * closed cleanly when the model finishes, errors, or the client disappears. On client disconnect the
+ * underlying reactor subscription is disposed and the heartbeat scheduler is shut down, so a dropped
+ * connection never leaves a dangling model call or a stuck timer behind.</p>
  *
  * <p>The actual model call and RAG retrieval are delegated to {@link ChatStreamService}; this
  * controller owns only transport concerns (SSE framing, heartbeat, lifecycle cleanup).</p>
@@ -79,6 +86,9 @@ public class ChatController {
 
     private static final Logger log = LoggerFactory.getLogger(ChatController.class);
 
+    /** 序列化 sources 事件载荷；应用没有 Jackson 的 ObjectMapper Bean（Boot 4 默认 Jackson 3）。 */
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
     private final ChatStreamService chatStreamService;
 
     private final MedChatStreamProperties streamProperties;
@@ -115,6 +125,7 @@ public class ChatController {
     @RateLimit(rate = 5, durationSeconds = 1)
     @Operation(summary = "Stream a consultation answer",
             description = "Opens a text/event-stream and pushes the assistant's answer chunk by chunk, "
+                    + "preceded by one sources event (JSON array) when RAG retrieval grounded the answer, "
                     + "with a periodic heartbeat. The consultation runs in the scope of the authenticated "
                     + "API key; identity fields in the body are only cross-checked against it and a "
                     + "contradiction is refused with 403. A malformed request is rejected with a single SSE "
@@ -125,7 +136,7 @@ public class ChatController {
     @ApiResponse(responseCode = "404",
             description = "The session does not exist in the caller's tenant/department")
     public SseEmitter streamConsultation(@RequestBody ChatStreamRequest request, HttpServletResponse response) {
-        Flux<String> content;
+        Flux<ChatStreamEvent> content;
         try {
             request.validate();
             content = chatStreamService.streamConsultation(request, MedSecurityContext.getPrincipal());
@@ -166,15 +177,23 @@ public class ChatController {
         };
 
         Disposable disposable = content
-                .doOnNext(chunk -> {
-                    if (chunk != null) {
-                        fullAnswer.append(chunk);
-                        try {
-                            emitter.send(SseEmitter.event().name("message").data(chunk));
-                        } catch (IOException ex) {
-                            Disposable current = subscription.get();
-                            if (current != null) {
-                                current.dispose();
+                .doOnNext(event -> {
+                    switch (event) {
+                        case ChatStreamEvent.Answer answer -> {
+                            fullAnswer.append(answer.content());
+                            try {
+                                emitter.send(SseEmitter.event().name("message").data(answer.content()));
+                            } catch (IOException ex) {
+                                Disposable current = subscription.get();
+                                if (current != null) {
+                                    current.dispose();
+                                }
+                            }
+                        }
+                        case ChatStreamEvent.Sources sources -> {
+                            String payload = sourcesJson(sources.sources());
+                            if (payload != null) {
+                                safeSend(emitter, SseEmitter.event().name("sources").data(payload));
                             }
                         }
                     }
@@ -234,6 +253,23 @@ public class ChatController {
         safeSend(emitter, SseEmitter.event().name("error").data(payload));
         emitter.complete();
         return emitter;
+    }
+
+    /**
+     * Serializes the retrieved sources for the {@code sources} event.
+     *
+     * @param sources the retrieved sources, must not be {@code null}
+     * @return the JSON array, or {@code null} when serialization failed and the event should be
+     *         skipped rather than break the answer stream
+     */
+    @Nullable
+    private static String sourcesJson(List<MedSourceReference> sources) {
+        try {
+            return OBJECT_MAPPER.writeValueAsString(sources);
+        } catch (JsonProcessingException ex) {
+            log.warn("failed to serialize {} retrieved source(s): {}", sources.size(), ex.getMessage());
+            return null;
+        }
     }
 
     /**

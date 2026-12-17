@@ -3,7 +3,9 @@ package com.med.qa.controller;
 import com.med.qa.common.exception.BizException;
 import com.med.qa.common.exception.ErrorCode;
 import com.med.qa.controller.dto.ChatStreamRequest;
+import com.med.qa.rag.MedSourceReference;
 import com.med.qa.security.MedPrincipal;
+import com.med.qa.service.ChatStreamEvent;
 import com.med.qa.service.ChatStreamService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,7 +20,11 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import reactor.core.publisher.Flux;
 
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.when;
@@ -72,13 +78,51 @@ class ChatControllerTest {
     @DisplayName("streams the assistant answer as SSE message events")
     void streamsAnswer() throws Exception {
         when(chatStreamService.streamConsultation(any(ChatStreamRequest.class), nullable(MedPrincipal.class)))
-                .thenReturn(Flux.just("Hello", " world"));
+                .thenReturn(Flux.just(new ChatStreamEvent.Answer("Hello"), new ChatStreamEvent.Answer(" world")));
 
         MvcResult result = performStream(BODY);
 
         mockMvc.perform(MockMvcRequestBuilders.asyncDispatch(result))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Hello world")));
+    }
+
+    @Test
+    @DisplayName("forwards the sources event as a JSON array before the answer")
+    void streamsSourcesEvent() throws Exception {
+        List<MedSourceReference> sources = List.of(
+                new MedSourceReference("doc-1", "Hypertension guideline", "Internal medicine handbook",
+                        0.87, "limit salt intake"));
+        when(chatStreamService.streamConsultation(any(ChatStreamRequest.class), nullable(MedPrincipal.class)))
+                .thenReturn(Flux.just(new ChatStreamEvent.Sources(sources),
+                        new ChatStreamEvent.Answer("Hello")));
+
+        MvcResult result = performStream(BODY);
+
+        String body = mockMvc.perform(MockMvcRequestBuilders.asyncDispatch(result))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("event:sources")))
+                .andExpect(content().string(containsString("\"id\":\"doc-1\"")))
+                .andExpect(content().string(containsString("\"title\":\"Hypertension guideline\"")))
+                .andExpect(content().string(containsString("\"source\":\"Internal medicine handbook\"")))
+                .andExpect(content().string(containsString("\"score\":0.87")))
+                .andExpect(content().string(containsString("\"snippet\":\"limit salt intake\"")))
+                .andReturn().getResponse().getContentAsString();
+        // 来源先于回答文本到达，客户端可以先渲染出处。
+        assertThat(body.indexOf("event:sources")).isLessThan(body.indexOf("event:message"));
+    }
+
+    @Test
+    @DisplayName("emits no sources event when the turn was not grounded")
+    void omitsSourcesEventWithoutRetrieval() throws Exception {
+        when(chatStreamService.streamConsultation(any(ChatStreamRequest.class), nullable(MedPrincipal.class)))
+                .thenReturn(Flux.just(new ChatStreamEvent.Answer("Hello")));
+
+        MvcResult result = performStream(BODY);
+
+        mockMvc.perform(MockMvcRequestBuilders.asyncDispatch(result))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("event:sources"))));
     }
 
     @Test

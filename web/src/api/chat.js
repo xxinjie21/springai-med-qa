@@ -4,9 +4,10 @@ import { createSseParser } from '../utils/sse'
 /**
  * 调用流式问诊接口，把 SSE 事件逐条交给调用方。
  *
- * 后端在流里发送 `message`（增量文本）、`done`（完整答案）和 `error`（失败原因）。
- * 同步拒绝时也会先给 HTTP 状态码，再在流里发一个 `error` 事件，所以状态码和
- * 事件都要看。`signal` 用来实现「停止」：中断后 fetch 会抛 AbortError。
+ * 后端在流里发送 `message`（增量文本）、`sources`（本轮命中的引用来源，JSON 数组）、
+ * `done`（完整答案）和 `error`（失败原因）。同步拒绝时也会先给 HTTP 状态码，再在流里
+ * 发一个 `error` 事件，所以状态码和事件都要看。`signal` 用来实现「停止」：中断后
+ * fetch 会抛 AbortError。
  */
 export async function streamChat({ apiKey, payload, signal, onEvent }) {
   const response = await fetch('/api/chat/stream', {

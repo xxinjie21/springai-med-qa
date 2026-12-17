@@ -241,6 +241,41 @@ into a SQL string literal, so a single quote would end the SQL and a double quot
 JSONPath literal. `MedDocumentScope.requireTag` therefore rejects them when the scope is created,
 instead of letting a query silently match nothing (or run different SQL).
 
+#### Streaming event format
+
+The response of `POST /api/chat/stream` is a `text/event-stream`: each event carries its name on an
+`event:` line and its payload on `data:` lines.
+
+| Event | Payload | When it is sent |
+|---|---|---|
+| `message` | One chunk of the assistant's answer | Every time the model produces a chunk |
+| `sources` | JSON array of source references | Once, before the first `message`, when RAG retrieval found at least one document; not sent otherwise |
+| `done` | The complete answer | The stream completed normally |
+| `error` | Business code plus a short message | The stream failed, or the request was refused synchronously (with the matching HTTP status) |
+
+Each entry of the `sources` array carries only the minimum needed to trace the answer; empty fields
+are omitted from the JSON:
+
+```json
+[
+  { "id": "doc-123", "title": "Hypertension guideline", "source": "Internal medicine handbook", "score": 0.87, "snippet": "..." }
+]
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | Document identifier in the vector store, matching `MedDocumentRequest#getId` at ingestion |
+| `title` / `source` | The metadata of the same name supplied at ingestion; absent when not supplied |
+| `score` | Similarity reported by the vector search; a hybrid or keyword channel may carry no score |
+| `snippet` | First 160 code points of the matched text, enough to recognise the material |
+
+The list is exactly the set of documents `QuestionAnswerAdvisor` put into the prompt:
+`MedSourceCapturingAdvisor` reads the `qa_retrieved_documents` the official advisor writes into the
+request context after its retrieval, so nothing is retrieved twice and the reported sources cannot
+drift from the evidence. The list keeps retrieval order and is de-duplicated by document id. The
+event types are modelled by `ChatStreamEvent` and mapped to the SSE event names by the controller's
+exhaustive switch.
+
 #### Where a streaming consultation gets its identity (D41)
 
 The tenant / department / patient of `POST /api/chat/stream` come from the **authenticated principal,

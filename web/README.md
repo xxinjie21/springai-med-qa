@@ -28,5 +28,5 @@ npm run build
 4. 输入问题后 `POST /api/chat/stream` 返回 SSE，回答逐字显示，「发送」在流式期间
    变成「停止」，用 AbortController 中断连接。
 
-后端当前的 SSE 只有 `message` / `done` / `error` 三种事件，没有引用载荷，
-因此回答下方显示「无引用」；`SourceList` 已经能展示可选的 `sources` 事件。
+后端在流里发送 `message` / `sources` / `done` / `error` 四种事件；`sources` 是本轮命中的
+引用来源（JSON 数组，无命中时不发），回答下方由 `SourceList` 展示，没有来源时显示「无引用」。

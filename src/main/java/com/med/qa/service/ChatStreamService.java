@@ -7,6 +7,7 @@ import com.med.qa.memory.SessionCoordinate;
 import com.med.qa.rag.MedDocumentScope;
 import com.med.qa.rag.MedRagAdvisorFactory;
 import com.med.qa.rag.MedRetrievalQuery;
+import com.med.qa.rag.MedSourceReference;
 import com.med.qa.security.MedCallerScope;
 import com.med.qa.security.MedPrincipal;
 import com.med.qa.security.PatientAccessGuard;
@@ -16,13 +17,16 @@ import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.document.Document;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
+import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Orchestrates one streaming consultation turn.
@@ -32,8 +36,10 @@ import java.util.Objects;
  * memory advisor loads and persists through the two-tier repository), and a per-scope
  * {@link MedRagAdvisorFactory RAG advisor} that recalls only the documents the caller is entitled to.
  * No similarity scoring, Top-K selection, vector math or prompt stitching is performed here — those
- * belong to the official advisor and vector store. The method returns the streamed content as a
- * {@link Flux} that the SSE layer flushes to the client chunk by chunk.</p>
+ * belong to the official advisor and vector store. The method returns the turn as a stream of
+ * {@link ChatStreamEvent}: at most one {@link ChatStreamEvent.Sources} carrying the documents the RAG
+ * advisor really put into the prompt, followed by the assistant's {@link ChatStreamEvent.Answer}
+ * chunks. The SSE layer maps each event onto its event name.</p>
  *
  * <h2>Authorization runs before the model (D41)</h2>
  * <p>The turn's tenant / department / patient are taken from the authenticated {@link MedPrincipal},
@@ -110,9 +116,15 @@ public class ChatStreamService {
     /**
      * Builds the streaming consultation for one request.
      *
+     * <p>The returned flux is cold: subscribing runs the RAG retrieval, and the {@code Sources}
+     * event (when anything was retrieved) is emitted before the first answer chunk. The retrieved
+     * documents are captured from the advisor itself rather than re-queried, so the reported
+     * sources are exactly the evidence that entered the prompt.</p>
+     *
      * @param request   consultation request, must not be {@code null}
      * @param principal the authenticated caller, or {@code null} for an anonymous request
-     * @return the streamed assistant text, never {@code null}
+     * @return the ordered event stream: zero or one {@code Sources} event, then the answer chunks,
+     *         never {@code null}
      * @throws NullPointerException     when {@code request} is {@code null}
      * @throws BizException             {@link ErrorCode#FORBIDDEN} when the caller is anonymous or the
      *                                  request claims an identity it is not authenticated for;
@@ -122,7 +134,7 @@ public class ChatStreamService {
      *                                  chat model is configured
      * @throws IllegalArgumentException when the scope/retrieval combination is invalid (caller error)
      */
-    public Flux<String> streamConsultation(ChatStreamRequest request, @Nullable MedPrincipal principal) {
+    public Flux<ChatStreamEvent> streamConsultation(ChatStreamRequest request, @Nullable MedPrincipal principal) {
         Objects.requireNonNull(request, "request must not be null");
         MedCallerScope scope = identityGuard.resolve(
                 principal, request.tenant(), request.dept(), request.patientId());
@@ -145,15 +157,31 @@ public class ChatStreamService {
         }
         MedRetrievalQuery query = queryBuilder.build();
 
-        Advisor ragAdvisor = ragAdvisorFactory.createAdvisor(query);
+        // The advisor performs the retrieval; this holder receives the very documents it put into
+        // the prompt, so sources can never drift from the evidence the answer was grounded on.
+        AtomicReference<List<Document>> retrieved = new AtomicReference<>(List.of());
+        Advisor ragAdvisor = ragAdvisorFactory.createAdvisor(query, retrieved::set);
         log.debug("streaming consultation for session {}", coordinate.toConversationId());
-        return chatClient.prompt()
+        Flux<String> content = chatClient.prompt()
                 .user(request.message())
                 .advisors(advisorSpec ->
                         advisorSpec.param(ChatMemory.CONVERSATION_ID, coordinate.toConversationId()))
                 .advisors(ragAdvisor)
                 .stream()
                 .content();
+        // switchOnFirst runs after the advisor chain's before-phase and before the first chunk, which
+        // is exactly when the retrieved documents are known: prepend the Sources event once, then
+        // let every chunk through as an Answer. An error signal gets no Sources event.
+        return content.switchOnFirst((signal, flux) -> {
+            Flux<ChatStreamEvent> answers = flux.map(ChatStreamEvent.Answer::new);
+            if (signal.isOnError()) {
+                return answers;
+            }
+            List<MedSourceReference> sources = MedSourceReference.from(retrieved.get());
+            return sources.isEmpty()
+                    ? answers
+                    : Flux.concat(Flux.just(new ChatStreamEvent.Sources(sources)), answers);
+        });
     }
 
     /**

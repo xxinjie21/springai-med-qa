@@ -83,6 +83,21 @@ class MedRagAdvisorFactoryTest {
             assertThat(advisor).isInstanceOf(QuestionAnswerAdvisor.class);
             verify(retrievalService).toSearchRequest(query);
         }
+
+        @Test
+        @DisplayName("the capturing overload wraps the official advisor and keeps its order")
+        void capturingAdvisorWrapsTheOfficialOne() {
+            MedDocumentScope scope = MedDocumentScope.ofPatient("tenant-1", "dept-cardio", "patient-9");
+            MedRetrievalQuery query = MedRetrievalQuery.of("服用阿司匹林的注意事项", scope);
+            when(retrievalService.toSearchRequest(query)).thenReturn(
+                    SearchRequest.builder().query("q").topK(4).build());
+
+            Advisor advisor = factory.createAdvisor(query, documents -> { });
+
+            assertThat(advisor).isInstanceOf(MedSourceCapturingAdvisor.class);
+            assertThat(advisor.getOrder()).isEqualTo(1);
+            verify(retrievalService).toSearchRequest(query);
+        }
     }
 
     @Nested
@@ -135,6 +150,9 @@ class MedRagAdvisorFactoryTest {
         @DisplayName("a null retrieval query is rejected")
         void nullQueryRejected() {
             assertThatThrownBy(() -> factory.createAdvisor((MedRetrievalQuery) null))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> factory.createAdvisor(
+                    MedRetrievalQuery.of("q", MedDocumentScope.ofDepartment("tenant-1", "dept-cardio")), null))
                     .isInstanceOf(IllegalArgumentException.class);
         }
 

@@ -8,6 +8,7 @@ import com.med.qa.domain.enums.SessionStatus;
 import com.med.qa.rag.MedDocumentScope;
 import com.med.qa.rag.MedRagAdvisorFactory;
 import com.med.qa.rag.MedRetrievalQuery;
+import com.med.qa.rag.MedSourceReference;
 import com.med.qa.security.MedPrincipal;
 import com.med.qa.security.MedRole;
 import com.med.qa.security.PatientAccessGuard;
@@ -19,9 +20,12 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
+import org.springframework.ai.document.Document;
 import org.springframework.beans.factory.ObjectProvider;
 import reactor.core.publisher.Flux;
 
+import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 
@@ -123,7 +127,21 @@ class ChatStreamServiceTest {
         when(requestSpec.advisors(any(Advisor.class))).thenReturn(requestSpec);
         when(requestSpec.stream()).thenReturn(streamSpec);
         when(streamSpec.content()).thenReturn(Flux.just("Hello", " world"));
-        when(ragAdvisorFactory.createAdvisor(any(MedRetrievalQuery.class))).thenReturn(ragAdvisor);
+        when(ragAdvisorFactory.createAdvisor(any(MedRetrievalQuery.class), any())).thenReturn(ragAdvisor);
+    }
+
+    /**
+     * 让被 mock 的工厂在装配时把文档交给来源回调，模拟官方 advisor 的检索阶段。
+     *
+     * @param documents 本轮「检索」到的文档
+     */
+    private void reportDocuments(List<Document> documents) {
+        when(ragAdvisorFactory.createAdvisor(any(MedRetrievalQuery.class), any()))
+                .thenAnswer(invocation -> {
+                    Consumer<List<Document>> sink = invocation.getArgument(1);
+                    sink.accept(documents);
+                    return ragAdvisor;
+                });
     }
 
     @Nested
@@ -137,12 +155,13 @@ class ChatStreamServiceTest {
             ChatStreamRequest request =
                     new ChatStreamRequest(TENANT, DEPT, SESSION, "pat-77", "what dose", true, null);
 
-            Flux<String> flux = service.streamConsultation(request, staff());
+            Flux<ChatStreamEvent> flux = service.streamConsultation(request, staff());
 
-            assertThat(flux.collectList().block()).containsExactly("Hello", " world");
+            assertThat(flux.collectList().block())
+                    .containsExactly(new ChatStreamEvent.Answer("Hello"), new ChatStreamEvent.Answer(" world"));
             verify(chatClient).prompt();
             verify(streamSpec).content();
-            verify(ragAdvisorFactory).createAdvisor(any(MedRetrievalQuery.class));
+            verify(ragAdvisorFactory).createAdvisor(any(MedRetrievalQuery.class), any());
             verify(requestSpec).advisors(ragAdvisor);
         }
 
@@ -156,7 +175,7 @@ class ChatStreamServiceTest {
 
             service.streamConsultation(request, staff());
 
-            verify(ragAdvisorFactory).createAdvisor(captor.capture());
+            verify(ragAdvisorFactory).createAdvisor(captor.capture(), any());
             assertThat(captor.getValue().getScope().isPatientScoped()).isTrue();
             assertThat(captor.getValue().getScope().getPatientId()).isEqualTo("pat-77");
             assertThat(captor.getValue().isIncludeSharedDocuments()).isTrue();
@@ -172,7 +191,7 @@ class ChatStreamServiceTest {
 
             service.streamConsultation(request, staff());
 
-            verify(ragAdvisorFactory).createAdvisor(captor.capture());
+            verify(ragAdvisorFactory).createAdvisor(captor.capture(), any());
             assertThat(captor.getValue().getScope().isPatientScoped()).isFalse();
         }
 
@@ -186,8 +205,80 @@ class ChatStreamServiceTest {
 
             service.streamConsultation(request, patient("pat-77"));
 
-            verify(ragAdvisorFactory).createAdvisor(captor.capture());
+            verify(ragAdvisorFactory).createAdvisor(captor.capture(), any());
             assertThat(captor.getValue().getScope().getPatientId()).isEqualTo("pat-77");
+        }
+    }
+
+    @Nested
+    @DisplayName("引用来源事件")
+    class Sources {
+
+        private final Document guideline = new Document("doc-1", "高血压患者应限制钠盐摄入。",
+                Map.of("title", "高血压诊疗指南", "source", "内科手册"));
+
+        private final Document record = new Document("doc-2", "患者本次血压 150/95 mmHg。", Map.of());
+
+        private ChatStreamRequest request() {
+            return new ChatStreamRequest(TENANT, DEPT, SESSION, "pat-77", "怎么降压", true, null);
+        }
+
+        @Test
+        @DisplayName("有检索结果时先发一条 Sources，内容与检索返回一致")
+        void emitsSourcesBeforeTheAnswer() {
+            stubHappyChain();
+            reportDocuments(List.of(guideline, record));
+
+            List<ChatStreamEvent> events = service.streamConsultation(request(), staff())
+                    .collectList().block();
+
+            assertThat(events).hasSize(3);
+            assertThat(events.get(0)).isEqualTo(new ChatStreamEvent.Sources(
+                    MedSourceReference.from(List.of(guideline, record))));
+            assertThat(events.subList(1, 3)).containsExactly(
+                    new ChatStreamEvent.Answer("Hello"), new ChatStreamEvent.Answer(" world"));
+        }
+
+        @Test
+        @DisplayName("同一文档被重复召回时只保留一条，顺序不变")
+        void deduplicatesRepeatedDocuments() {
+            stubHappyChain();
+            reportDocuments(List.of(record, guideline, record));
+
+            List<ChatStreamEvent> events = service.streamConsultation(request(), staff())
+                    .collectList().block();
+
+            assertThat(events).first().isInstanceOfSatisfying(ChatStreamEvent.Sources.class,
+                    sources -> assertThat(sources.sources())
+                            .extracting(MedSourceReference::id)
+                            .containsExactly("doc-2", "doc-1"));
+        }
+
+        @Test
+        @DisplayName("没有检索结果时不发 Sources")
+        void omitsSourcesWhenNothingWasRetrieved() {
+            stubHappyChain();
+            reportDocuments(List.of());
+
+            List<ChatStreamEvent> events = service.streamConsultation(request(), staff())
+                    .collectList().block();
+
+            assertThat(events).containsExactly(
+                    new ChatStreamEvent.Answer("Hello"), new ChatStreamEvent.Answer(" world"));
+        }
+
+        @Test
+        @DisplayName("检索在第一块回答之前失败时不发 Sources")
+        void omitsSourcesWhenRetrievalFails() {
+            stubHappyChain();
+            reportDocuments(List.of(guideline));
+            when(streamSpec.content()).thenReturn(Flux.error(new IllegalStateException("vector store unavailable")));
+
+            List<ChatStreamEvent> events = service.streamConsultation(request(), staff())
+                    .onErrorResume(error -> Flux.empty())
+                    .collectList().block();
+
+            assertThat(events).isEmpty();
         }
     }
 
@@ -364,7 +455,7 @@ class ChatStreamServiceTest {
             when(requestSpec.advisors(any(Advisor.class))).thenReturn(requestSpec);
             when(requestSpec.stream()).thenReturn(streamSpec);
             when(streamSpec.content()).thenReturn(Flux.just("x"));
-            when(ragAdvisorFactory.createAdvisor(any(MedRetrievalQuery.class)))
+            when(ragAdvisorFactory.createAdvisor(any(MedRetrievalQuery.class), any()))
                     .thenThrow(new IllegalArgumentException("department scope cannot exclude shared"));
 
             ChatStreamRequest request =

@@ -228,6 +228,38 @@ pgvector 的元数据过滤由官方 `PgVectorFilterExpressionConverter` 生成 
 双引号会截断 JSONPath 字面量。`MedDocumentScope.requireTag` 因此在 scope 创建时拒绝它们，
 而不是让查询静默匹配不到（或执行另一条 SQL）。
 
+#### 流式事件格式
+
+`POST /api/chat/stream` 的响应是 `text/event-stream`，每个事件由 `event:` 行给出事件名、`data:` 行
+给出载荷：
+
+| 事件 | 载荷 | 何时发送 |
+|---|---|---|
+| `message` | 一段增量回答文本 | 模型每产出一块 |
+| `sources` | 引用来源的 JSON 数组 | RAG 检索命中至少一篇文档时，在第一个 `message` 之前发送一次；没有命中则不发送 |
+| `done` | 完整回答文本 | 流正常结束 |
+| `error` | 业务码 + 短消息 | 流内失败，或同步拒绝（此时同时给出 HTTP 状态码） |
+
+`sources` 数组的每一项只带可追溯所需的最小信息，为空字段不写入 JSON：
+
+```json
+[
+  { "id": "doc-123", "title": "高血压诊疗指南", "source": "内科手册", "score": 0.87, "snippet": "……" }
+]
+```
+
+| 字段 | 含义 |
+|---|---|
+| `id` | 向量库中的文档标识，可与入库时的 `MedDocumentRequest#getId` 对应 |
+| `title` / `source` | 入库时的同名元数据；缺失时不出现 |
+| `score` | 向量检索给出的相似度；混合 / 关键词通道可能没有分数 |
+| `snippet` | 命中正文的前 160 个码点，用来一眼认出是哪段材料 |
+
+来源列表就是被 `QuestionAnswerAdvisor` 拼进提示词的那批文档：`MedSourceCapturingAdvisor`
+在官方 advisor 完成检索后读取它写入请求上下文的 `qa_retrieved_documents`，因此不重复检索、
+也不会与实际证据不一致；列表按检索顺序返回并按文档 id 去重。事件类型由
+`ChatStreamEvent` 建模，控制器用穷尽 switch 映射成上面的 SSE 事件名。
+
 #### 流式问诊的身份来源（D41）
 
 `POST /api/chat/stream` 的 tenant / dept / patient **取自认证身份，不取自请求体**。API Key 由

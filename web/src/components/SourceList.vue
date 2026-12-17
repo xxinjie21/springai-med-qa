@@ -2,9 +2,10 @@
 /**
  * 引用来源的展示。
  *
- * 后端当前的 SSE 只有 message / done / error 三种事件，没有引用载荷；这里仍然
- * 支持一个 sources 事件（JSON 数组），有就列出，没有就明确写「无引用」。
- * 引用项可能是字符串，也可能是带 title / content 的对象。
+ * 后端在 RAG 检索命中时于流里下发 sources 事件（JSON 数组），每项形如
+ * { id, title, source, score, snippet }，没有命中就没有该事件。字段可能缺失，
+ * 因此按 title → source → snippet 逐级回退；字符串项与旧式对象（name / content）
+ * 仍然兼容。
  */
 defineProps({
   sources: {
@@ -17,11 +18,21 @@ function sourceLabel(source) {
   if (typeof source === 'string') {
     return source
   }
-  const text = source?.title || source?.name || source?.content || ''
-  if (text.length > 160) {
-    return `${text.slice(0, 160)}…`
+  const title = source?.title || source?.name || ''
+  const origin = source?.source || ''
+  const snippet = source?.snippet || source?.content || ''
+  let text = title || origin || snippet
+  if (title && origin) {
+    text = `${title} · ${origin}`
   }
-  return text || JSON.stringify(source)
+  if (text.length > 160) {
+    text = `${text.slice(0, 160)}…`
+  }
+  const score = typeof source?.score === 'number' ? `（相似度 ${source.score.toFixed(3)}）` : ''
+  if (!text) {
+    return `${source?.id || JSON.stringify(source)}${score}`
+  }
+  return `${text}${score}`
 }
 </script>
 
@@ -29,7 +40,7 @@ function sourceLabel(source) {
   <div class="sources">
     <span class="sources-label">引用</span>
     <ul v-if="sources.length">
-      <li v-for="(source, index) in sources" :key="index">{{ sourceLabel(source) }}</li>
+      <li v-for="(source, index) in sources" :key="source?.id || index">{{ sourceLabel(source) }}</li>
     </ul>
     <span v-else class="muted">无引用</span>
   </div>

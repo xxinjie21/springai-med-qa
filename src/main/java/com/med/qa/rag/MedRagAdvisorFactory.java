@@ -3,6 +3,7 @@ package com.med.qa.rag;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.client.advisor.vectorstore.QuestionAnswerAdvisor;
 import org.springframework.ai.chat.prompt.PromptTemplate;
+import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.ai.vectorstore.filter.Filter;
@@ -11,6 +12,9 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
+
+import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Assembles the official Spring AI {@link QuestionAnswerAdvisor} scoped to a caller's isolation
@@ -117,6 +121,31 @@ public class MedRagAdvisorFactory {
     }
 
     /**
+     * Builds a RAG advisor that also reports the documents it retrieved.
+     *
+     * <p>The returned advisor is the same official {@link QuestionAnswerAdvisor} as
+     * {@link #createAdvisor(MedRetrievalQuery)}, decorated by {@link MedSourceCapturingAdvisor}:
+     * the callback receives exactly the documents the advisor put into the prompt, once per
+     * subscription, before the first answer chunk. It exists so a streaming caller can tell the
+     * client which evidence grounded the answer without running the retrieval twice.</p>
+     *
+     * @param query       the retrieval to run, must not be {@code null}
+     * @param onRetrieved receives the retrieved documents, must not be {@code null}
+     * @return a scoped advisor that reports its retrieved documents, never {@code null}
+     * @throws IllegalArgumentException if {@code query} or {@code onRetrieved} is {@code null}
+     */
+    public Advisor createAdvisor(MedRetrievalQuery query, Consumer<List<Document>> onRetrieved) {
+        if (query == null) {
+            throw new IllegalArgumentException("query must not be null");
+        }
+        if (onRetrieved == null) {
+            throw new IllegalArgumentException("onRetrieved must not be null");
+        }
+        return new MedSourceCapturingAdvisor(
+                buildAdvisor(retrievalService.toSearchRequest(query)), onRetrieved);
+    }
+
+    /**
      * Assembles the {@link SearchRequest} an advisor will use, without building the advisor.
      *
      * <p>Exposed so the wiring can be asserted offline: Top-K and similarity threshold come from the
@@ -148,7 +177,7 @@ public class MedRagAdvisorFactory {
      *                      {@code null}
      * @return the configured {@link QuestionAnswerAdvisor}
      */
-    private Advisor buildAdvisor(SearchRequest searchRequest) {
+    private QuestionAnswerAdvisor buildAdvisor(SearchRequest searchRequest) {
         return QuestionAnswerAdvisor.builder(vectorStore)
                 .searchRequest(searchRequest)
                 .promptTemplate(new PromptTemplate(properties.getPromptTemplate()))
