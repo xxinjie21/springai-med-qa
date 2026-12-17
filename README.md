@@ -30,6 +30,7 @@
 - [模块结构](#模块结构)
 - [统一存储对接规范](#统一存储对接规范)
 - [API 一览](#api-一览)
+- [MCP 工具](#mcp-工具)
 - [错误码](#错误码)
 - [环境变量](#环境变量)
 - [快速开始](#快速开始)
@@ -147,6 +148,7 @@ src/main/java/com/med/qa/
 ├── actuator/          # MedStorageHealthIndicator（MySQL/Redis 探针）+ MedComponentInfoContributor（版本矩阵）
 ├── alert/             # 告警链路：存储监控 → 策略/去重 → 日志 + Micrometer 双 sink
 ├── controller/        # REST / SSE 接口层 + DTO
+├── mcp/               # MCP Server 工具（知识检索 / 患者会诊记录查询）
 └── MedQaApplication.java
 
 src/main/resources/
@@ -881,6 +883,70 @@ D56 把这两个方法接进调用链，且只补读、不新增任何写、删�
 
 ---
 
+## MCP 工具
+
+除了 REST 接口，本服务还能作为 **MCP Server**（Model Context Protocol）把能力暴露给外部 AI 客户端 /
+Agent。实现来自 Spring AI 2.0.1 官方 MCP starter，工具用 `@McpTool` / `@McpToolParam` 注解声明，
+见 `com.med.qa.mcp.MedMcpTools`。
+
+### 默认关闭
+
+`spring.ai.mcp.server.enabled` 默认是 `false`（`MED_MCP_ENABLED`）：不注册 MCP server，也不在现有端口上
+多出任何路由。打开后 MCP 端点挂在**现有的 `server.port`** 上，不会另起端口：
+
+```bash
+# STREAMABLE（默认）/ STATELESS / SSE 由 MED_MCP_PROTOCOL 选择
+MED_MCP_ENABLED=true MED_MCP_PROTOCOL=STREAMABLE MED_MCP_ENDPOINT=/mcp java -jar springai-med-qa.jar
+```
+
+| 传输 | 配置 | 说明 |
+|---|---|---|
+| streamable HTTP | `MED_MCP_PROTOCOL=STREAMABLE`（默认），端点 `MED_MCP_ENDPOINT`（默认 `/mcp`） | 推荐；一次 POST 完成 JSON-RPC 交互 |
+| stateless HTTP | `MED_MCP_PROTOCOL=STATELESS` | 无 session 状态，适合无状态网关 |
+| SSE（旧） | `MED_MCP_PROTOCOL=SSE`，`MED_MCP_SSE_ENDPOINT` / `MED_MCP_SSE_MESSAGE_ENDPOINT` | Spring AI 2.0 已把 SSE 属性标记为 deprecated，仅兼容旧客户端 |
+| stdio | `MED_MCP_STDIO=true` | 不占端口；不经过 HTTP 过滤器，**没有认证主体**，工具会 fail closed（见下） |
+
+### 客户端连接
+
+HTTP 传输与 REST 接口共用同一套认证：请求头带有效的 API Key（默认 `X-API-Key`），否则在 MCP 层之前
+就被 `ApiKeyAuthFilter` 拒绝（401）。一个通用的 MCP 客户端配置形如：
+
+```json
+{
+  "mcpServers": {
+    "med-qa": {
+      "url": "http://localhost:8080/mcp",
+      "headers": { "X-API-Key": "<your-key>" }
+    }
+  }
+}
+```
+
+stdio 传输没有 HTTP 请求，也就没有 API Key 可解析；工具在找不到认证主体时一律拒绝，
+不会退化成匿名查询。
+
+### 工具一览
+
+| 工具 | 作用 | 入参 | 隔离 |
+|---|---|---|---|
+| `med_search_knowledge` | 在医疗知识库做语义检索，返回命中片段的文档标识、标题、来源、相似度 | `query`（必填）、`patientId`、`topK`、`similarityThreshold`、`includeSharedDocuments` | 租户/科室来自认证身份；`patientId` 只能收窄到调用者有权访问的患者 |
+| `med_get_session_record` | 按会话 id 读取患者会诊记录（完整轨迹 + 读取来源 + 规范摘要） | `sessionId`（必填） | 跨租户/科室按不存在上报；患者只能读自己的会话 |
+| `med_list_patient_sessions` | 按患者 id 分页列出会诊会话 | `patientId`、`page`、`size` | 患者只能列自己；医生限本科室 |
+
+工具参数里**没有 tenantId / deptId**：范围和 REST 接口一样只来自认证身份（D41/D42 的模型），
+客户端无法通过改参数扩大可见范围。返回内容沿用 REST 的视图对象（`MedSourceReference`、
+`SessionResponse`、`TranscriptResponse`），不额外复制临床正文。
+
+### 验证
+
+- `MedMcpToolsTest`：入参校验、身份收窄、无主体拒绝、下游零交互。
+- `MedMcpToolProtocolTest`：用官方 `SyncMcpToolProvider` 走一遍「注解 → MCP Tool 规范 → 参数绑定 →
+  CallToolResult」的最小往返（含缺参错误）。
+- `MedMcpHttpContractTest`：在无状态 HTTP 传输上用 MockMvc 真实走
+  `ApiKeyAuthFilter → /mcp → @McpTool → 下游服务`，并验证没有 API Key 时在 MCP 层之前就被拒绝。
+
+---
+
 ## 错误码
 
 | Code | 含义 | 典型场景 |
@@ -940,6 +1006,10 @@ D56 把这两个方法接进调用链，且只补读、不新增任何写、删�
 | `MED_PGVECTOR_POOL_SIZE` / `MED_PGVECTOR_CONNECTION_TIMEOUT_MS` / `MED_PGVECTOR_INITIALIZE_SCHEMA` | `4` / `3000` / `true` | 连接池大小、连接超时与建表开关 |
 | `MED_RAG_TOP_K` / `MED_RAG_MAX_TOP_K` / `MED_RAG_SIMILARITY_THRESHOLD` | `4` / `50` / `0.0` | 检索参数 |
 | `MED_RAG_INGEST_BATCH_SIZE` / `MED_RAG_INGEST_MAX_DOCUMENTS` | `25` / `500` | 入库上限 |
+| `MED_MCP_ENABLED` | `false` | MCP Server 总开关；默认关闭，打开后复用现有端口（见「MCP 工具」） |
+| `MED_MCP_PROTOCOL` / `MED_MCP_ENDPOINT` | `STREAMABLE` / `/mcp` | MCP 传输协议与 HTTP 端点 |
+| `MED_MCP_STDIO` | `false` | stdio 传输；无 HTTP 认证主体，工具会 fail closed |
+| `MED_MCP_NAME` / `MED_MCP_VERSION` | `springai-med-qa` / `1.0.0` | MCP server 自报的名字与版本 |
 | `MED_ALERT_ENABLED` | `true` | 告警链路总开关（`false` 时不注册任何告警 Bean） |
 | `MED_ALERT_CHECK_INTERVAL` / `MED_ALERT_INITIAL_DELAY` | `60s` / `30s` | 存储探针轮询间隔与启动宽限期 |
 | `MED_ALERT_COOLDOWN` | `10m` | 同一 `code:component` 指纹的抑制窗口（`0` 关闭去重） |

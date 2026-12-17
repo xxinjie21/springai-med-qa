@@ -286,6 +286,17 @@
         </dependency>
 
         <!--
+            MCP server：把知识检索与患者记录查询暴露成 MCP 工具，供外部 AI 客户端/Agent 调用。
+            webmvc starter 带注解扫描（@McpTool）、MCP Java SDK 与基于本项目 servlet 容器的
+            streamable HTTP / SSE 传输；没有另起端口，端点挂在现有 server.port 上，且默认关闭
+            （application.yml 里 spring.ai.mcp.server.enabled=false）。版本由 Spring AI BOM 管理。
+        -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-mcp-server-webmvc</artifactId>
+        </dependency>
+
+        <!--
             Spring AI OpenAI-compatible model starter. Only its embedding side is used here: it
             supplies the official OpenAiEmbeddingModel plus the canonical spring.ai.openai.*
             configuration properties (base-url, api-key, embeddings-path, options.model,

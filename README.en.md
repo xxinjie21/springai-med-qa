@@ -32,6 +32,7 @@ A hospital-grade AI consultation backend built on **Spring Boot 4 + Spring AI**.
 - [Module layout](#module-layout)
 - [Unified storage contract](#unified-storage-contract)
 - [API surface](#api-surface)
+- [MCP tools](#mcp-tools)
 - [Error codes](#error-codes)
 - [Environment variables](#environment-variables)
 - [Quick start](#quick-start)
@@ -156,6 +157,7 @@ src/main/java/com/med/qa/
 ├── actuator/          # MedStorageHealthIndicator plus MedComponentInfoContributor
 ├── alert/             # Alert chain: storage monitor, policy and deduplication, log and Micrometer sinks
 ├── controller/        # REST and SSE endpoints plus DTOs
+├── mcp/               # MCP server tools (knowledge search, patient consultation records)
 └── MedQaApplication.java
 
 src/main/resources/
@@ -1097,6 +1099,67 @@ requires, the new guards were **watched to go red**.
 
 ---
 
+## MCP tools
+
+Besides the REST API the service can act as an **MCP server** (Model Context Protocol) for external AI
+clients and agents. It is built on the official Spring AI 2.0.1 MCP starter and declares its tools with
+`@McpTool` / `@McpToolParam` in `com.med.qa.mcp.MedMcpTools`.
+
+### Disabled by default
+
+`spring.ai.mcp.server.enabled` defaults to `false` (`MED_MCP_ENABLED`): no MCP server is registered and no
+route is added. When enabled, the MCP endpoint is served on the **existing `server.port`** — no second port
+is opened:
+
+```bash
+# STREAMABLE (default) / STATELESS / SSE is selected by MED_MCP_PROTOCOL
+MED_MCP_ENABLED=true MED_MCP_PROTOCOL=STREAMABLE MED_MCP_ENDPOINT=/mcp java -jar springai-med-qa.jar
+```
+
+| Transport | Configuration | Notes |
+|---|---|---|
+| Streamable HTTP | `MED_MCP_PROTOCOL=STREAMABLE` (default), `MED_MCP_ENDPOINT` (default `/mcp`) | Recommended |
+| Stateless HTTP | `MED_MCP_PROTOCOL=STATELESS` | No session state |
+| SSE (legacy) | `MED_MCP_PROTOCOL=SSE`, `MED_MCP_SSE_ENDPOINT` / `MED_MCP_SSE_MESSAGE_ENDPOINT` | Marked deprecated in Spring AI 2.0 |
+| stdio | `MED_MCP_STDIO=true` | No port, but no HTTP filter either: there is no authenticated principal, so the tools fail closed |
+
+### Connecting a client
+
+The HTTP transports share the REST authentication: send a valid API key (default `X-API-Key`) or the
+request is rejected by `ApiKeyAuthFilter` with 401 before it reaches the MCP layer.
+
+```json
+{
+  "mcpServers": {
+    "med-qa": {
+      "url": "http://localhost:8080/mcp",
+      "headers": { "X-API-Key": "<your-key>" }
+    }
+  }
+}
+```
+
+### Tools
+
+| Tool | Purpose | Arguments | Isolation |
+|---|---|---|---|
+| `med_search_knowledge` | Semantic search over the medical corpus; returns document id, title, source, score and snippet | `query` (required), `patientId`, `topK`, `similarityThreshold`, `includeSharedDocuments` | Tenant/department come from the authenticated identity; `patientId` can only narrow to a patient the caller may access |
+| `med_get_session_record` | Read one consultation record by session id (the full transcript, its source tier and canonical digest) | `sessionId` (required) | Cross-tenant/department is reported as not found; a patient only reads their own sessions |
+| `med_list_patient_sessions` | Page through consultation sessions by patient id | `patientId`, `page`, `size` | A patient lists only their own; staff stay inside their department |
+
+The tools take **no tenantId / deptId**: exactly like the REST surface, the scope comes from the
+authenticated identity (the D41/D42 model), so a client cannot widen its view by editing arguments.
+
+### Tests
+
+`MedMcpToolsTest` (argument validation, scope narrowing, unauthenticated refusal, no downstream
+interaction), `MedMcpToolProtocolTest` (a minimal `@McpTool` → MCP tool specification → argument binding →
+`CallToolResult` round trip through the official `SyncMcpToolProvider`) and `MedMcpHttpContractTest`
+(the real `ApiKeyAuthFilter → /mcp → @McpTool → service` chain over stateless HTTP with MockMvc, plus the
+401 for a missing key).
+
+---
+
 ## Error codes
 
 | Code | Meaning | Typical situation |
@@ -1157,6 +1220,10 @@ requires, the new guards were **watched to go red**.
 | `MED_PGVECTOR_POOL_SIZE` / `MED_PGVECTOR_CONNECTION_TIMEOUT_MS` / `MED_PGVECTOR_INITIALIZE_SCHEMA` | `4` / `3000` / `true` | Pool size, connection timeout and schema initialization |
 | `MED_RAG_TOP_K` / `MED_RAG_MAX_TOP_K` / `MED_RAG_SIMILARITY_THRESHOLD` | `4` / `50` / `0.0` | Retrieval parameters |
 | `MED_RAG_INGEST_BATCH_SIZE` / `MED_RAG_INGEST_MAX_DOCUMENTS` | `25` / `500` | Ingestion limits |
+| `MED_MCP_ENABLED` | `false` | MCP server switch; off by default, reuses the existing port when on |
+| `MED_MCP_PROTOCOL` / `MED_MCP_ENDPOINT` | `STREAMABLE` / `/mcp` | MCP transport and HTTP endpoint |
+| `MED_MCP_STDIO` | `false` | stdio transport; no HTTP principal, so tools fail closed |
+| `MED_MCP_NAME` / `MED_MCP_VERSION` | `springai-med-qa` / `1.0.0` | Advertised MCP server name and version |
 | `MED_ALERT_ENABLED` | `true` | Master switch of the alert chain (no alert bean exists when `false`) |
 | `MED_ALERT_CHECK_INTERVAL` / `MED_ALERT_INITIAL_DELAY` | `60s` / `30s` | Storage probe period and startup grace period |
 | `MED_ALERT_COOLDOWN` | `10m` | Suppression window per `code:component` fingerprint (`0` disables deduplication) |
