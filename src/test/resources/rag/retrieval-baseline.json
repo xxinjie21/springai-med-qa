@@ -1,6 +1,6 @@
 {
   "name": "rag-retrieval-baseline",
-  "version": "2",
+  "version": "3",
   "cases": [
     {
       "name": "patient-scope-returns-own-record-and-department-guidelines",
@@ -21,7 +21,8 @@
         "doc-baseline-guide-stroke",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:scope-isolation"
     },
     {
       "name": "patient-scope-can-exclude-department-guidelines",
@@ -40,7 +41,8 @@
         "doc-baseline-guide-diabetes",
         "doc-baseline-record-patient-2"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:scope-isolation"
     },
     {
       "name": "department-wide-scope-returns-guidelines-only",
@@ -60,7 +62,8 @@
         "doc-baseline-guide-stroke",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:scope-isolation"
     },
     {
       "name": "another-tenant-stays-invisible",
@@ -80,7 +83,8 @@
         "doc-baseline-record-patient-1",
         "doc-baseline-guide-stroke"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:scope-isolation"
     },
     {
       "name": "another-department-stays-invisible",
@@ -101,7 +105,8 @@
         "doc-baseline-record-patient-2",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:scope-isolation"
     },
     {
       "name": "unknown-scope-returns-nothing",
@@ -120,7 +125,8 @@
         "doc-baseline-guide-stroke",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 0.0
+      "minRecall": 0,
+      "source": "v2:negative"
     },
     {
       "name": "patient-record-outranks-the-guideline",
@@ -140,9 +146,9 @@
         "doc-baseline-guide-stroke",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:common-question"
     },
-
     {
       "name": "common-question-hypertension-first-line",
       "tenantId": "tenant-a",
@@ -160,7 +166,8 @@
         "doc-baseline-guide-stroke",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:common-question"
     },
     {
       "name": "common-question-diabetes-follow-up",
@@ -179,7 +186,8 @@
         "doc-baseline-guide-stroke",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:common-question"
     },
     {
       "name": "common-question-discharge-record-review",
@@ -196,7 +204,8 @@
         "doc-baseline-guide-stroke",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:common-question"
     },
     {
       "name": "boundary-own-record-only-hypertension",
@@ -213,7 +222,8 @@
         "doc-baseline-guide-diabetes",
         "doc-baseline-record-patient-2"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:boundary"
     },
     {
       "name": "boundary-own-record-only-discharge",
@@ -230,7 +240,8 @@
         "doc-baseline-guide-diabetes",
         "doc-baseline-record-patient-2"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:boundary"
     },
     {
       "name": "common-question-second-patient-hypertension",
@@ -248,7 +259,8 @@
         "doc-baseline-guide-stroke",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:common-question"
     },
     {
       "name": "common-question-second-patient-diabetes",
@@ -266,7 +278,8 @@
         "doc-baseline-guide-stroke",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:common-question"
     },
     {
       "name": "boundary-second-patient-own-record-only",
@@ -283,7 +296,8 @@
         "doc-baseline-guide-diabetes",
         "doc-baseline-record-patient-1"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:boundary"
     },
     {
       "name": "common-question-stroke-antiplatelet",
@@ -302,7 +316,8 @@
         "doc-baseline-record-patient-2",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:common-question"
     },
     {
       "name": "boundary-neuro-patient-includes-shared-guideline",
@@ -321,7 +336,8 @@
         "doc-baseline-record-patient-2",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:boundary"
     },
     {
       "name": "common-question-neuro-second-patient",
@@ -340,7 +356,8 @@
         "doc-baseline-record-patient-2",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:common-question"
     },
     {
       "name": "common-question-tenant-b-hypertension",
@@ -359,7 +376,8 @@
         "doc-baseline-record-patient-2",
         "doc-baseline-guide-stroke"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:common-question"
     },
     {
       "name": "boundary-tenant-b-patient-scope",
@@ -378,7 +396,8 @@
         "doc-baseline-record-patient-2",
         "doc-baseline-guide-stroke"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:boundary"
     },
     {
       "name": "common-question-department-guideline-hypertension",
@@ -396,7 +415,8 @@
         "doc-baseline-guide-stroke",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:common-question"
     },
     {
       "name": "common-question-department-guideline-diabetes",
@@ -414,7 +434,8 @@
         "doc-baseline-guide-stroke",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:common-question"
     },
     {
       "name": "common-question-department-neuro-stroke",
@@ -432,7 +453,8 @@
         "doc-baseline-record-patient-2",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:common-question"
     },
     {
       "name": "common-question-tenant-b-department",
@@ -450,7 +472,8 @@
         "doc-baseline-record-patient-2",
         "doc-baseline-guide-stroke"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:common-question"
     },
     {
       "name": "boundary-max-top-k",
@@ -470,7 +493,8 @@
         "doc-baseline-guide-stroke",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:boundary"
     },
     {
       "name": "boundary-min-top-k-single-candidate",
@@ -490,7 +514,8 @@
         "doc-baseline-record-patient-2",
         "doc-baseline-guide-stroke"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:boundary"
     },
     {
       "name": "boundary-partial-recall-requirement",
@@ -509,7 +534,8 @@
         "doc-baseline-guide-stroke",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 0.5
+      "minRecall": 0.5,
+      "source": "v2:boundary"
     },
     {
       "name": "boundary-default-top-k",
@@ -529,7 +555,8 @@
         "doc-baseline-guide-stroke",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:boundary"
     },
     {
       "name": "common-question-department-cardio-general",
@@ -547,7 +574,8 @@
         "doc-baseline-guide-stroke",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:common-question"
     },
     {
       "name": "common-question-tenant-b-patient-follow-up",
@@ -566,9 +594,9 @@
         "doc-baseline-record-patient-2",
         "doc-baseline-guide-stroke"
       ],
-      "minRecall": 1.0
+      "minRecall": 1.0,
+      "source": "v2:common-question"
     },
-
     {
       "name": "negative-tenant-b-neuro-returns-nothing",
       "tenantId": "tenant-b",
@@ -585,7 +613,8 @@
         "doc-baseline-guide-stroke",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 0.0
+      "minRecall": 0,
+      "source": "v2:negative"
     },
     {
       "name": "negative-patient-scope-without-shared-returns-nothing",
@@ -602,7 +631,8 @@
         "doc-baseline-record-patient-2",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 0.0
+      "minRecall": 0,
+      "source": "v2:negative"
     },
     {
       "name": "negative-tenant-b-own-record-excluded-returns-nothing",
@@ -620,7 +650,8 @@
         "doc-baseline-guide-stroke",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 0.0
+      "minRecall": 0,
+      "source": "v2:negative"
     },
     {
       "name": "negative-tenant-b-oncology-returns-nothing",
@@ -637,7 +668,8 @@
         "doc-baseline-guide-stroke",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 0.0
+      "minRecall": 0,
+      "source": "v2:negative"
     },
     {
       "name": "negative-unknown-patient-returns-nothing",
@@ -655,7 +687,8 @@
         "doc-baseline-guide-stroke",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 0.0
+      "minRecall": 0,
+      "source": "v2:negative"
     },
     {
       "name": "negative-other-department-returns-nothing",
@@ -672,7 +705,4149 @@
         "doc-baseline-guide-stroke",
         "doc-baseline-guide-hypertension-b"
       ],
-      "minRecall": 0.0
+      "minRecall": 0,
+      "source": "v2:negative"
+    },
+    {
+      "name": "expanded-guide-hypertension-title-高血压-诊疗-指南-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "高血压 诊疗 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#title"
+    },
+    {
+      "name": "expanded-guide-hypertension-title-高血压-诊疗-指南-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "高血压 诊疗 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#title"
+    },
+    {
+      "name": "expanded-guide-hypertension-title-高血压-诊疗-指南-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "高血压 诊疗 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#title"
+    },
+    {
+      "name": "expanded-guide-hypertension-title-高血压-诊疗-指南-neuro-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "patientId": "patient-1",
+      "query": "高血压 诊疗 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#title"
+    },
+    {
+      "name": "expanded-guide-hypertension-title-高血压-诊疗-指南-tb-dept",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "query": "高血压 诊疗 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#title"
+    },
+    {
+      "name": "expanded-guide-hypertension-section-高血压-首选-药物-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "高血压 首选 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#section"
+    },
+    {
+      "name": "expanded-guide-hypertension-section-高血压-首选-药物-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "高血压 首选 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#section"
+    },
+    {
+      "name": "expanded-guide-hypertension-section-高血压-首选-药物-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "高血压 首选 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#section"
+    },
+    {
+      "name": "expanded-guide-hypertension-section-高血压-首选-药物-neuro-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "patientId": "patient-1",
+      "query": "高血压 首选 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#section"
+    },
+    {
+      "name": "expanded-guide-hypertension-section-高血压-首选-药物-tb-dept",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "query": "高血压 首选 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#section"
+    },
+    {
+      "name": "expanded-guide-hypertension-keyword-钙通道阻滞剂-随访-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "钙通道阻滞剂 随访",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#keyword"
+    },
+    {
+      "name": "expanded-guide-hypertension-keyword-钙通道阻滞剂-随访-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "钙通道阻滞剂 随访",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#keyword"
+    },
+    {
+      "name": "expanded-guide-hypertension-keyword-钙通道阻滞剂-随访-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "钙通道阻滞剂 随访",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#keyword"
+    },
+    {
+      "name": "expanded-guide-hypertension-keyword-钙通道阻滞剂-随访-neuro-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "patientId": "patient-1",
+      "query": "钙通道阻滞剂 随访",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#keyword"
+    },
+    {
+      "name": "expanded-guide-hypertension-keyword-钙通道阻滞剂-随访-tb-dept",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "query": "钙通道阻滞剂 随访",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#keyword"
+    },
+    {
+      "name": "expanded-guide-hypertension-synonym-高血压-血压-高-怎么-用药-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "高血压 血压 高 怎么 用药",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#synonym"
+    },
+    {
+      "name": "expanded-guide-hypertension-synonym-高血压-血压-高-怎么-用药-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "高血压 血压 高 怎么 用药",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-2"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#synonym"
+    },
+    {
+      "name": "expanded-guide-hypertension-synonym-高血压-血压-高-怎么-用药-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "高血压 血压 高 怎么 用药",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#synonym"
+    },
+    {
+      "name": "expanded-guide-hypertension-synonym-高血压-血压-高-怎么-用药-neuro-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "patientId": "patient-1",
+      "query": "高血压 血压 高 怎么 用药",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#synonym"
+    },
+    {
+      "name": "expanded-guide-hypertension-synonym-高血压-血压-高-怎么-用药-tb-dept",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "query": "高血压 血压 高 怎么 用药",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#synonym"
+    },
+    {
+      "name": "expanded-guide-hypertension-question-高血压-患者-复诊-随访-注意-什么-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "高血压 患者 复诊 随访 注意 什么",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#question"
+    },
+    {
+      "name": "expanded-guide-hypertension-question-高血压-患者-复诊-随访-注意-什么-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "高血压 患者 复诊 随访 注意 什么",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#question"
+    },
+    {
+      "name": "expanded-guide-hypertension-question-高血压-患者-复诊-随访-注意-什么-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "高血压 患者 复诊 随访 注意 什么",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#question"
+    },
+    {
+      "name": "expanded-guide-hypertension-question-高血压-患者-复诊-随访-注意-什么-neuro-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "patientId": "patient-1",
+      "query": "高血压 患者 复诊 随访 注意 什么",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#question"
+    },
+    {
+      "name": "expanded-guide-hypertension-question-高血压-患者-复诊-随访-注意-什么-tb-dept",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "query": "高血压 患者 复诊 随访 注意 什么",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#question"
+    },
+    {
+      "name": "expanded-guide-hypertension-combined-高血压-钙通道阻滞剂-依从性-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "高血压 钙通道阻滞剂 依从性",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#combined"
+    },
+    {
+      "name": "expanded-guide-hypertension-combined-高血压-钙通道阻滞剂-依从性-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "高血压 钙通道阻滞剂 依从性",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#combined"
+    },
+    {
+      "name": "expanded-guide-hypertension-combined-高血压-钙通道阻滞剂-依从性-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "高血压 钙通道阻滞剂 依从性",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#combined"
+    },
+    {
+      "name": "expanded-guide-hypertension-combined-高血压-钙通道阻滞剂-依从性-neuro-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "patientId": "patient-1",
+      "query": "高血压 钙通道阻滞剂 依从性",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#combined"
+    },
+    {
+      "name": "expanded-guide-hypertension-combined-高血压-钙通道阻滞剂-依从性-tb-dept",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "query": "高血压 钙通道阻滞剂 依从性",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#combined"
+    },
+    {
+      "name": "expanded-guide-hypertension-keyword-复诊-随访-指南-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "复诊 随访 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#keyword"
+    },
+    {
+      "name": "expanded-guide-hypertension-keyword-复诊-随访-指南-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "复诊 随访 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#keyword"
+    },
+    {
+      "name": "expanded-guide-hypertension-keyword-复诊-随访-指南-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "复诊 随访 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#keyword"
+    },
+    {
+      "name": "expanded-guide-hypertension-keyword-复诊-随访-指南-neuro-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "patientId": "patient-1",
+      "query": "复诊 随访 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#keyword"
+    },
+    {
+      "name": "expanded-guide-hypertension-keyword-复诊-随访-指南-tb-dept",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "query": "复诊 随访 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension#keyword"
+    },
+    {
+      "name": "expanded-record-patient-1-title-患者-高血压-用药-记录-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "患者 高血压 用药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#title"
+    },
+    {
+      "name": "expanded-record-patient-1-title-患者-高血压-用药-记录-p1-own",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "患者 高血压 用药 记录",
+      "includeSharedDocuments": false,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-1"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#title"
+    },
+    {
+      "name": "expanded-record-patient-1-title-患者-高血压-用药-记录-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "患者 高血压 用药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-2"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#title"
+    },
+    {
+      "name": "expanded-record-patient-1-title-患者-高血压-用药-记录-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "患者 高血压 用药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#title"
+    },
+    {
+      "name": "expanded-record-patient-1-title-患者-高血压-用药-记录-p99-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-99",
+      "query": "患者 高血压 用药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#title"
+    },
+    {
+      "name": "expanded-record-patient-1-section-钙通道阻滞剂-依从性-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "钙通道阻滞剂 依从性",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#section"
+    },
+    {
+      "name": "expanded-record-patient-1-section-钙通道阻滞剂-依从性-p1-own",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "钙通道阻滞剂 依从性",
+      "includeSharedDocuments": false,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-1"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#section"
+    },
+    {
+      "name": "expanded-record-patient-1-section-钙通道阻滞剂-依从性-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "钙通道阻滞剂 依从性",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#section"
+    },
+    {
+      "name": "expanded-record-patient-1-section-钙通道阻滞剂-依从性-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "钙通道阻滞剂 依从性",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#section"
+    },
+    {
+      "name": "expanded-record-patient-1-section-钙通道阻滞剂-依从性-p99-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-99",
+      "query": "钙通道阻滞剂 依从性",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#section"
+    },
+    {
+      "name": "expanded-record-patient-1-keyword-依从性-不好-怎么办-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "依从性 不好 怎么办",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-1"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#keyword"
+    },
+    {
+      "name": "expanded-record-patient-1-keyword-依从性-不好-怎么办-p1-own",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "依从性 不好 怎么办",
+      "includeSharedDocuments": false,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-1"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#keyword"
+    },
+    {
+      "name": "expanded-record-patient-1-keyword-依从性-不好-怎么办-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "依从性 不好 怎么办",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#keyword"
+    },
+    {
+      "name": "expanded-record-patient-1-keyword-依从性-不好-怎么办-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "依从性 不好 怎么办",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#keyword"
+    },
+    {
+      "name": "expanded-record-patient-1-keyword-依从性-不好-怎么办-p99-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-99",
+      "query": "依从性 不好 怎么办",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#keyword"
+    },
+    {
+      "name": "expanded-record-patient-1-synonym-我的-降压药-记录-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "我的 降压药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-1"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#synonym"
+    },
+    {
+      "name": "expanded-record-patient-1-synonym-我的-降压药-记录-p1-own",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "我的 降压药 记录",
+      "includeSharedDocuments": false,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-1"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#synonym"
+    },
+    {
+      "name": "expanded-record-patient-1-synonym-我的-降压药-记录-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "我的 降压药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-2"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#synonym"
+    },
+    {
+      "name": "expanded-record-patient-1-synonym-我的-降压药-记录-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "我的 降压药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#synonym"
+    },
+    {
+      "name": "expanded-record-patient-1-synonym-我的-降压药-记录-p99-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-99",
+      "query": "我的 降压药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#synonym"
+    },
+    {
+      "name": "expanded-record-patient-1-question-患者-用药-记录-怎么-看-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "患者 用药 记录 怎么 看",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-1"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#question"
+    },
+    {
+      "name": "expanded-record-patient-1-question-患者-用药-记录-怎么-看-p1-own",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "患者 用药 记录 怎么 看",
+      "includeSharedDocuments": false,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-1"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#question"
+    },
+    {
+      "name": "expanded-record-patient-1-question-患者-用药-记录-怎么-看-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "患者 用药 记录 怎么 看",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-2"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#question"
+    },
+    {
+      "name": "expanded-record-patient-1-question-患者-用药-记录-怎么-看-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "患者 用药 记录 怎么 看",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#question"
+    },
+    {
+      "name": "expanded-record-patient-1-question-患者-用药-记录-怎么-看-p99-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-99",
+      "query": "患者 用药 记录 怎么 看",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#question"
+    },
+    {
+      "name": "expanded-record-patient-1-combined-高血压-用药-依从性-复诊-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "高血压 用药 依从性 复诊",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#combined"
+    },
+    {
+      "name": "expanded-record-patient-1-combined-高血压-用药-依从性-复诊-p1-own",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "高血压 用药 依从性 复诊",
+      "includeSharedDocuments": false,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-1"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#combined"
+    },
+    {
+      "name": "expanded-record-patient-1-combined-高血压-用药-依从性-复诊-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "高血压 用药 依从性 复诊",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#combined"
+    },
+    {
+      "name": "expanded-record-patient-1-combined-高血压-用药-依从性-复诊-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "高血压 用药 依从性 复诊",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#combined"
+    },
+    {
+      "name": "expanded-record-patient-1-combined-高血压-用药-依从性-复诊-p99-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-99",
+      "query": "高血压 用药 依从性 复诊",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#combined"
+    },
+    {
+      "name": "expanded-record-patient-1-keyword-出院-记录-用药-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "出院 记录 用药",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-1"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#keyword"
+    },
+    {
+      "name": "expanded-record-patient-1-keyword-出院-记录-用药-p1-own",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "出院 记录 用药",
+      "includeSharedDocuments": false,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-1"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#keyword"
+    },
+    {
+      "name": "expanded-record-patient-1-keyword-出院-记录-用药-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "出院 记录 用药",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-2"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#keyword"
+    },
+    {
+      "name": "expanded-record-patient-1-keyword-出院-记录-用药-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "出院 记录 用药",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#keyword"
+    },
+    {
+      "name": "expanded-record-patient-1-keyword-出院-记录-用药-p99-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-99",
+      "query": "出院 记录 用药",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-1#keyword"
+    },
+    {
+      "name": "expanded-record-patient-2-title-患者-糖尿病-用药-记录-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "患者 糖尿病 用药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#title"
+    },
+    {
+      "name": "expanded-record-patient-2-title-患者-糖尿病-用药-记录-p2-own",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "患者 糖尿病 用药 记录",
+      "includeSharedDocuments": false,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-2"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#title"
+    },
+    {
+      "name": "expanded-record-patient-2-title-患者-糖尿病-用药-记录-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "患者 糖尿病 用药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#title"
+    },
+    {
+      "name": "expanded-record-patient-2-title-患者-糖尿病-用药-记录-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "患者 糖尿病 用药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#title"
+    },
+    {
+      "name": "expanded-record-patient-2-title-患者-糖尿病-用药-记录-tb-p1-shared",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "患者 糖尿病 用药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#title"
+    },
+    {
+      "name": "expanded-record-patient-2-section-二甲双胍-血糖-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "二甲双胍 血糖",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#section"
+    },
+    {
+      "name": "expanded-record-patient-2-section-二甲双胍-血糖-p2-own",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "二甲双胍 血糖",
+      "includeSharedDocuments": false,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-2"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#section"
+    },
+    {
+      "name": "expanded-record-patient-2-section-二甲双胍-血糖-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "二甲双胍 血糖",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#section"
+    },
+    {
+      "name": "expanded-record-patient-2-section-二甲双胍-血糖-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "二甲双胍 血糖",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#section"
+    },
+    {
+      "name": "expanded-record-patient-2-section-二甲双胍-血糖-tb-p1-shared",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "二甲双胍 血糖",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#section"
+    },
+    {
+      "name": "expanded-record-patient-2-keyword-血糖-控制-不好-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "血糖 控制 不好",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-2"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#keyword"
+    },
+    {
+      "name": "expanded-record-patient-2-keyword-血糖-控制-不好-p2-own",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "血糖 控制 不好",
+      "includeSharedDocuments": false,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-2"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#keyword"
+    },
+    {
+      "name": "expanded-record-patient-2-keyword-血糖-控制-不好-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "血糖 控制 不好",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#keyword"
+    },
+    {
+      "name": "expanded-record-patient-2-keyword-血糖-控制-不好-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "血糖 控制 不好",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#keyword"
+    },
+    {
+      "name": "expanded-record-patient-2-keyword-血糖-控制-不好-tb-p1-shared",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "血糖 控制 不好",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#keyword"
+    },
+    {
+      "name": "expanded-record-patient-2-synonym-降糖药-记录-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "降糖药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-2"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#synonym"
+    },
+    {
+      "name": "expanded-record-patient-2-synonym-降糖药-记录-p2-own",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "降糖药 记录",
+      "includeSharedDocuments": false,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-2"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#synonym"
+    },
+    {
+      "name": "expanded-record-patient-2-synonym-降糖药-记录-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "降糖药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-1"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#synonym"
+    },
+    {
+      "name": "expanded-record-patient-2-synonym-降糖药-记录-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "降糖药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#synonym"
+    },
+    {
+      "name": "expanded-record-patient-2-synonym-降糖药-记录-tb-p1-shared",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "降糖药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#synonym"
+    },
+    {
+      "name": "expanded-record-patient-2-question-糖尿病-患者-用药-记录-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "糖尿病 患者 用药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#question"
+    },
+    {
+      "name": "expanded-record-patient-2-question-糖尿病-患者-用药-记录-p2-own",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "糖尿病 患者 用药 记录",
+      "includeSharedDocuments": false,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-2"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#question"
+    },
+    {
+      "name": "expanded-record-patient-2-question-糖尿病-患者-用药-记录-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "糖尿病 患者 用药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#question"
+    },
+    {
+      "name": "expanded-record-patient-2-question-糖尿病-患者-用药-记录-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "糖尿病 患者 用药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#question"
+    },
+    {
+      "name": "expanded-record-patient-2-question-糖尿病-患者-用药-记录-tb-p1-shared",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "糖尿病 患者 用药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#question"
+    },
+    {
+      "name": "expanded-record-patient-2-combined-糖尿病-二甲双胍-血糖-监测-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "糖尿病 二甲双胍 血糖 监测",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#combined"
+    },
+    {
+      "name": "expanded-record-patient-2-combined-糖尿病-二甲双胍-血糖-监测-p2-own",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "糖尿病 二甲双胍 血糖 监测",
+      "includeSharedDocuments": false,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-2"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#combined"
+    },
+    {
+      "name": "expanded-record-patient-2-combined-糖尿病-二甲双胍-血糖-监测-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "糖尿病 二甲双胍 血糖 监测",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#combined"
+    },
+    {
+      "name": "expanded-record-patient-2-combined-糖尿病-二甲双胍-血糖-监测-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "糖尿病 二甲双胍 血糖 监测",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#combined"
+    },
+    {
+      "name": "expanded-record-patient-2-combined-糖尿病-二甲双胍-血糖-监测-tb-p1-shared",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "糖尿病 二甲双胍 血糖 监测",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#combined"
+    },
+    {
+      "name": "expanded-record-patient-2-keyword-用药-记录-血糖-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "用药 记录 血糖",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-2"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#keyword"
+    },
+    {
+      "name": "expanded-record-patient-2-keyword-用药-记录-血糖-p2-own",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "用药 记录 血糖",
+      "includeSharedDocuments": false,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-2"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#keyword"
+    },
+    {
+      "name": "expanded-record-patient-2-keyword-用药-记录-血糖-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "用药 记录 血糖",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-1"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#keyword"
+    },
+    {
+      "name": "expanded-record-patient-2-keyword-用药-记录-血糖-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "用药 记录 血糖",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#keyword"
+    },
+    {
+      "name": "expanded-record-patient-2-keyword-用药-记录-血糖-tb-p1-shared",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "用药 记录 血糖",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-record-patient-2#keyword"
+    },
+    {
+      "name": "expanded-guide-diabetes-title-糖尿病-诊疗-指南-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "糖尿病 诊疗 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#title"
+    },
+    {
+      "name": "expanded-guide-diabetes-title-糖尿病-诊疗-指南-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "糖尿病 诊疗 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#title"
+    },
+    {
+      "name": "expanded-guide-diabetes-title-糖尿病-诊疗-指南-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "糖尿病 诊疗 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#title"
+    },
+    {
+      "name": "expanded-guide-diabetes-title-糖尿病-诊疗-指南-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "糖尿病 诊疗 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#title"
+    },
+    {
+      "name": "expanded-guide-diabetes-title-糖尿病-诊疗-指南-p99-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-99",
+      "query": "糖尿病 诊疗 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#title"
+    },
+    {
+      "name": "expanded-guide-diabetes-section-糖尿病-首选-药物-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "糖尿病 首选 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#section"
+    },
+    {
+      "name": "expanded-guide-diabetes-section-糖尿病-首选-药物-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "糖尿病 首选 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#section"
+    },
+    {
+      "name": "expanded-guide-diabetes-section-糖尿病-首选-药物-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "糖尿病 首选 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#section"
+    },
+    {
+      "name": "expanded-guide-diabetes-section-糖尿病-首选-药物-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "糖尿病 首选 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#section"
+    },
+    {
+      "name": "expanded-guide-diabetes-section-糖尿病-首选-药物-p99-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-99",
+      "query": "糖尿病 首选 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#section"
+    },
+    {
+      "name": "expanded-guide-diabetes-keyword-二甲双胍-随访-复诊-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "二甲双胍 随访 复诊",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#keyword"
+    },
+    {
+      "name": "expanded-guide-diabetes-keyword-二甲双胍-随访-复诊-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "二甲双胍 随访 复诊",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#keyword"
+    },
+    {
+      "name": "expanded-guide-diabetes-keyword-二甲双胍-随访-复诊-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "二甲双胍 随访 复诊",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#keyword"
+    },
+    {
+      "name": "expanded-guide-diabetes-keyword-二甲双胍-随访-复诊-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "二甲双胍 随访 复诊",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#keyword"
+    },
+    {
+      "name": "expanded-guide-diabetes-keyword-二甲双胍-随访-复诊-p99-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-99",
+      "query": "二甲双胍 随访 复诊",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#keyword"
+    },
+    {
+      "name": "expanded-guide-diabetes-synonym-血糖-高-糖尿病-怎么-用药-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "血糖 高 糖尿病 怎么 用药",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#synonym"
+    },
+    {
+      "name": "expanded-guide-diabetes-synonym-血糖-高-糖尿病-怎么-用药-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "血糖 高 糖尿病 怎么 用药",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#synonym"
+    },
+    {
+      "name": "expanded-guide-diabetes-synonym-血糖-高-糖尿病-怎么-用药-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "血糖 高 糖尿病 怎么 用药",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#synonym"
+    },
+    {
+      "name": "expanded-guide-diabetes-synonym-血糖-高-糖尿病-怎么-用药-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "血糖 高 糖尿病 怎么 用药",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#synonym"
+    },
+    {
+      "name": "expanded-guide-diabetes-synonym-血糖-高-糖尿病-怎么-用药-p99-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-99",
+      "query": "血糖 高 糖尿病 怎么 用药",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#synonym"
+    },
+    {
+      "name": "expanded-guide-diabetes-question-糖尿病-患者-复诊-随访-指标-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "糖尿病 患者 复诊 随访 指标",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#question"
+    },
+    {
+      "name": "expanded-guide-diabetes-question-糖尿病-患者-复诊-随访-指标-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "糖尿病 患者 复诊 随访 指标",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#question"
+    },
+    {
+      "name": "expanded-guide-diabetes-question-糖尿病-患者-复诊-随访-指标-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "糖尿病 患者 复诊 随访 指标",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#question"
+    },
+    {
+      "name": "expanded-guide-diabetes-question-糖尿病-患者-复诊-随访-指标-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "糖尿病 患者 复诊 随访 指标",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#question"
+    },
+    {
+      "name": "expanded-guide-diabetes-question-糖尿病-患者-复诊-随访-指标-p99-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-99",
+      "query": "糖尿病 患者 复诊 随访 指标",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#question"
+    },
+    {
+      "name": "expanded-guide-diabetes-combined-糖尿病-二甲双胍-首选-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "糖尿病 二甲双胍 首选",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#combined"
+    },
+    {
+      "name": "expanded-guide-diabetes-combined-糖尿病-二甲双胍-首选-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "糖尿病 二甲双胍 首选",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#combined"
+    },
+    {
+      "name": "expanded-guide-diabetes-combined-糖尿病-二甲双胍-首选-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "糖尿病 二甲双胍 首选",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#combined"
+    },
+    {
+      "name": "expanded-guide-diabetes-combined-糖尿病-二甲双胍-首选-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "糖尿病 二甲双胍 首选",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#combined"
+    },
+    {
+      "name": "expanded-guide-diabetes-combined-糖尿病-二甲双胍-首选-p99-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-99",
+      "query": "糖尿病 二甲双胍 首选",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#combined"
+    },
+    {
+      "name": "expanded-guide-diabetes-keyword-复诊-药物-指南-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "复诊 药物 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#keyword"
+    },
+    {
+      "name": "expanded-guide-diabetes-keyword-复诊-药物-指南-p2-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-2",
+      "query": "复诊 药物 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#keyword"
+    },
+    {
+      "name": "expanded-guide-diabetes-keyword-复诊-药物-指南-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "复诊 药物 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#keyword"
+    },
+    {
+      "name": "expanded-guide-diabetes-keyword-复诊-药物-指南-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "复诊 药物 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#keyword"
+    },
+    {
+      "name": "expanded-guide-diabetes-keyword-复诊-药物-指南-p99-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-99",
+      "query": "复诊 药物 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-diabetes#keyword"
+    },
+    {
+      "name": "expanded-guide-stroke-title-脑卒中-诊疗-指南-neuro-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "patientId": "patient-1",
+      "query": "脑卒中 诊疗 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#title"
+    },
+    {
+      "name": "expanded-guide-stroke-title-脑卒中-诊疗-指南-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "脑卒中 诊疗 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#title"
+    },
+    {
+      "name": "expanded-guide-stroke-title-脑卒中-诊疗-指南-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "脑卒中 诊疗 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#title"
+    },
+    {
+      "name": "expanded-guide-stroke-title-脑卒中-诊疗-指南-tb-neuro",
+      "tenantId": "tenant-b",
+      "deptId": "dept-neuro",
+      "query": "脑卒中 诊疗 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 0,
+      "source": "doc-baseline-guide-stroke#title"
+    },
+    {
+      "name": "expanded-guide-stroke-title-脑卒中-诊疗-指南-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "脑卒中 诊疗 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#title"
+    },
+    {
+      "name": "expanded-guide-stroke-section-脑卒中-首选-药物-neuro-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "patientId": "patient-1",
+      "query": "脑卒中 首选 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#section"
+    },
+    {
+      "name": "expanded-guide-stroke-section-脑卒中-首选-药物-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "脑卒中 首选 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#section"
+    },
+    {
+      "name": "expanded-guide-stroke-section-脑卒中-首选-药物-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "脑卒中 首选 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#section"
+    },
+    {
+      "name": "expanded-guide-stroke-section-脑卒中-首选-药物-tb-neuro",
+      "tenantId": "tenant-b",
+      "deptId": "dept-neuro",
+      "query": "脑卒中 首选 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 0,
+      "source": "doc-baseline-guide-stroke#section"
+    },
+    {
+      "name": "expanded-guide-stroke-section-脑卒中-首选-药物-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "脑卒中 首选 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#section"
+    },
+    {
+      "name": "expanded-guide-stroke-keyword-阿司匹林-随访-neuro-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "patientId": "patient-1",
+      "query": "阿司匹林 随访",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#keyword"
+    },
+    {
+      "name": "expanded-guide-stroke-keyword-阿司匹林-随访-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "阿司匹林 随访",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#keyword"
+    },
+    {
+      "name": "expanded-guide-stroke-keyword-阿司匹林-随访-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "阿司匹林 随访",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#keyword"
+    },
+    {
+      "name": "expanded-guide-stroke-keyword-阿司匹林-随访-tb-neuro",
+      "tenantId": "tenant-b",
+      "deptId": "dept-neuro",
+      "query": "阿司匹林 随访",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 0,
+      "source": "doc-baseline-guide-stroke#keyword"
+    },
+    {
+      "name": "expanded-guide-stroke-keyword-阿司匹林-随访-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "阿司匹林 随访",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#keyword"
+    },
+    {
+      "name": "expanded-guide-stroke-synonym-中风-脑卒中-抗血小板-neuro-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "patientId": "patient-1",
+      "query": "中风 脑卒中 抗血小板",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#synonym"
+    },
+    {
+      "name": "expanded-guide-stroke-synonym-中风-脑卒中-抗血小板-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "中风 脑卒中 抗血小板",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#synonym"
+    },
+    {
+      "name": "expanded-guide-stroke-synonym-中风-脑卒中-抗血小板-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "中风 脑卒中 抗血小板",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#synonym"
+    },
+    {
+      "name": "expanded-guide-stroke-synonym-中风-脑卒中-抗血小板-tb-neuro",
+      "tenantId": "tenant-b",
+      "deptId": "dept-neuro",
+      "query": "中风 脑卒中 抗血小板",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 0,
+      "source": "doc-baseline-guide-stroke#synonym"
+    },
+    {
+      "name": "expanded-guide-stroke-synonym-中风-脑卒中-抗血小板-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "中风 脑卒中 抗血小板",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#synonym"
+    },
+    {
+      "name": "expanded-guide-stroke-question-脑卒中-患者-随访-复诊-neuro-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "patientId": "patient-1",
+      "query": "脑卒中 患者 随访 复诊",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#question"
+    },
+    {
+      "name": "expanded-guide-stroke-question-脑卒中-患者-随访-复诊-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "脑卒中 患者 随访 复诊",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#question"
+    },
+    {
+      "name": "expanded-guide-stroke-question-脑卒中-患者-随访-复诊-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "脑卒中 患者 随访 复诊",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#question"
+    },
+    {
+      "name": "expanded-guide-stroke-question-脑卒中-患者-随访-复诊-tb-neuro",
+      "tenantId": "tenant-b",
+      "deptId": "dept-neuro",
+      "query": "脑卒中 患者 随访 复诊",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 0,
+      "source": "doc-baseline-guide-stroke#question"
+    },
+    {
+      "name": "expanded-guide-stroke-question-脑卒中-患者-随访-复诊-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "脑卒中 患者 随访 复诊",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#question"
+    },
+    {
+      "name": "expanded-guide-stroke-combined-脑卒中-阿司匹林-抗血小板-neuro-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "patientId": "patient-1",
+      "query": "脑卒中 阿司匹林 抗血小板",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#combined"
+    },
+    {
+      "name": "expanded-guide-stroke-combined-脑卒中-阿司匹林-抗血小板-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "脑卒中 阿司匹林 抗血小板",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#combined"
+    },
+    {
+      "name": "expanded-guide-stroke-combined-脑卒中-阿司匹林-抗血小板-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "脑卒中 阿司匹林 抗血小板",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#combined"
+    },
+    {
+      "name": "expanded-guide-stroke-combined-脑卒中-阿司匹林-抗血小板-tb-neuro",
+      "tenantId": "tenant-b",
+      "deptId": "dept-neuro",
+      "query": "脑卒中 阿司匹林 抗血小板",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 0,
+      "source": "doc-baseline-guide-stroke#combined"
+    },
+    {
+      "name": "expanded-guide-stroke-combined-脑卒中-阿司匹林-抗血小板-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "脑卒中 阿司匹林 抗血小板",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#combined"
+    },
+    {
+      "name": "expanded-guide-stroke-keyword-神经-内科-指南-neuro-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "patientId": "patient-1",
+      "query": "神经 内科 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#keyword"
+    },
+    {
+      "name": "expanded-guide-stroke-keyword-神经-内科-指南-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "神经 内科 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#keyword"
+    },
+    {
+      "name": "expanded-guide-stroke-keyword-神经-内科-指南-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "神经 内科 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#keyword"
+    },
+    {
+      "name": "expanded-guide-stroke-keyword-神经-内科-指南-tb-neuro",
+      "tenantId": "tenant-b",
+      "deptId": "dept-neuro",
+      "query": "神经 内科 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 0,
+      "source": "doc-baseline-guide-stroke#keyword"
+    },
+    {
+      "name": "expanded-guide-stroke-keyword-神经-内科-指南-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "神经 内科 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-stroke#keyword"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-title-高血压-诊疗-指南-tb-p1-shared",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "高血压 诊疗 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#title"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-title-高血压-诊疗-指南-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "高血压 诊疗 指南",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#title"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-section-高血压-首选-药物-tb-p1-shared",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "高血压 首选 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#section"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-section-高血压-首选-药物-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "高血压 首选 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#section"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-keyword-血管紧张素-随访-复诊-tb-p1-shared",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "血管紧张素 随访 复诊",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#keyword"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-keyword-血管紧张素-随访-复诊-tb-dept",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "query": "血管紧张素 随访 复诊",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#keyword"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-keyword-血管紧张素-随访-复诊-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "血管紧张素 随访 复诊",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#keyword"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-keyword-血管紧张素-随访-复诊-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "血管紧张素 随访 复诊",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#keyword"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-keyword-血管紧张素-随访-复诊-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "血管紧张素 随访 复诊",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#keyword"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-synonym-高血压-ACEI-降压药-tb-p1-shared",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "高血压 ACEI 降压药",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#synonym"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-synonym-高血压-ACEI-降压药-tb-dept",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "query": "高血压 ACEI 降压药",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#synonym"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-synonym-高血压-ACEI-降压药-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "高血压 ACEI 降压药",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#synonym"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-synonym-高血压-ACEI-降压药-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "高血压 ACEI 降压药",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#synonym"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-synonym-高血压-ACEI-降压药-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "高血压 ACEI 降压药",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#synonym"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-question-高血压-复诊-随访-注意-tb-p1-shared",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "高血压 复诊 随访 注意",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#question"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-question-高血压-复诊-随访-注意-tb-dept",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "query": "高血压 复诊 随访 注意",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#question"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-question-高血压-复诊-随访-注意-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "高血压 复诊 随访 注意",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#question"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-question-高血压-复诊-随访-注意-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "高血压 复诊 随访 注意",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#question"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-question-高血压-复诊-随访-注意-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "高血压 复诊 随访 注意",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#question"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-combined-高血压-血管紧张素-首选-tb-p1-shared",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "高血压 血管紧张素 首选",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#combined"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-combined-高血压-血管紧张素-首选-tb-dept",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "query": "高血压 血管紧张素 首选",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#combined"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-combined-高血压-血管紧张素-首选-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "高血压 血管紧张素 首选",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#combined"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-combined-高血压-血管紧张素-首选-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "高血压 血管紧张素 首选",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#combined"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-combined-高血压-血管紧张素-首选-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "高血压 血管紧张素 首选",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#combined"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-keyword-复诊-指南-药物-tb-p1-shared",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "复诊 指南 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#keyword"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-keyword-复诊-指南-药物-tb-dept",
+      "tenantId": "tenant-b",
+      "deptId": "dept-cardio",
+      "query": "复诊 指南 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#keyword"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-keyword-复诊-指南-药物-p1-shared",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-1",
+      "query": "复诊 指南 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#keyword"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-keyword-复诊-指南-药物-cardio-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "query": "复诊 指南 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-guide-diabetes"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#keyword"
+    },
+    {
+      "name": "expanded-guide-hypertension-b-keyword-复诊-指南-药物-neuro-dept",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "query": "复诊 指南 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [
+        "doc-baseline-guide-stroke"
+      ],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 1.0,
+      "source": "doc-baseline-guide-hypertension-b#keyword"
+    },
+    {
+      "name": "expanded-negative-1-oncology-p1",
+      "tenantId": "tenant-a",
+      "deptId": "dept-oncology",
+      "patientId": "patient-1",
+      "query": "高血压 首选 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 0,
+      "source": "negative:empty-scope"
+    },
+    {
+      "name": "expanded-negative-2-oncology-p1",
+      "tenantId": "tenant-a",
+      "deptId": "dept-oncology",
+      "patientId": "patient-1",
+      "query": "糖尿病 指南 随访",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 0,
+      "source": "negative:empty-scope"
+    },
+    {
+      "name": "expanded-negative-3-oncology-p1",
+      "tenantId": "tenant-a",
+      "deptId": "dept-oncology",
+      "patientId": "patient-1",
+      "query": "患者 用药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 0,
+      "source": "negative:empty-scope"
+    },
+    {
+      "name": "expanded-negative-4-tb-neuro",
+      "tenantId": "tenant-b",
+      "deptId": "dept-neuro",
+      "query": "高血压 首选 药物",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 0,
+      "source": "negative:empty-scope"
+    },
+    {
+      "name": "expanded-negative-5-tb-neuro",
+      "tenantId": "tenant-b",
+      "deptId": "dept-neuro",
+      "query": "糖尿病 指南 随访",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 0,
+      "source": "negative:empty-scope"
+    },
+    {
+      "name": "expanded-negative-6-tb-neuro",
+      "tenantId": "tenant-b",
+      "deptId": "dept-neuro",
+      "query": "患者 用药 记录",
+      "includeSharedDocuments": true,
+      "expectedDocumentIds": [],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 0,
+      "source": "negative:empty-scope"
+    },
+    {
+      "name": "expanded-negative-7-p99-own",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-99",
+      "query": "高血压 首选 药物",
+      "includeSharedDocuments": false,
+      "expectedDocumentIds": [],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 0,
+      "source": "negative:empty-scope"
+    },
+    {
+      "name": "expanded-negative-8-p99-own",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-99",
+      "query": "糖尿病 指南 随访",
+      "includeSharedDocuments": false,
+      "expectedDocumentIds": [],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 0,
+      "source": "negative:empty-scope"
+    },
+    {
+      "name": "expanded-negative-9-p99-own",
+      "tenantId": "tenant-a",
+      "deptId": "dept-cardio",
+      "patientId": "patient-99",
+      "query": "患者 用药 记录",
+      "includeSharedDocuments": false,
+      "expectedDocumentIds": [],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 0,
+      "source": "negative:empty-scope"
+    },
+    {
+      "name": "expanded-negative-10-neuro-p1-own",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "patientId": "patient-1",
+      "query": "高血压 首选 药物",
+      "includeSharedDocuments": false,
+      "expectedDocumentIds": [],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 0,
+      "source": "negative:empty-scope"
+    },
+    {
+      "name": "expanded-negative-11-neuro-p1-own",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "patientId": "patient-1",
+      "query": "糖尿病 指南 随访",
+      "includeSharedDocuments": false,
+      "expectedDocumentIds": [],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 0,
+      "source": "negative:empty-scope"
+    },
+    {
+      "name": "expanded-negative-12-neuro-p1-own",
+      "tenantId": "tenant-a",
+      "deptId": "dept-neuro",
+      "patientId": "patient-1",
+      "query": "患者 用药 记录",
+      "includeSharedDocuments": false,
+      "expectedDocumentIds": [],
+      "forbiddenDocumentIds": [
+        "doc-baseline-guide-hypertension",
+        "doc-baseline-record-patient-1",
+        "doc-baseline-record-patient-2",
+        "doc-baseline-guide-diabetes",
+        "doc-baseline-guide-stroke",
+        "doc-baseline-guide-hypertension-b"
+      ],
+      "minRecall": 0,
+      "source": "negative:empty-scope"
     }
   ]
 }

@@ -1116,7 +1116,7 @@ curl -N -X POST http://localhost:8080/api/chat/stream \
 
 D37 让坏索引**可见**、D38 让它**可修**，但两者回答的都是「索引这一层是否正常」。真正交付给医生的是**检索质量**：同一个问题，昨天能召回的病历今天还在不在、排序有没有变差、范围内该返回的是不是还在。这三件事出问题时，不会有任何探针变红——服务健康、接口 200、索引存在且 TAG Schema 一致，只是召回的证据少了或排序塌了。
 
-D39 把这件事变成 CI 里会失败的断言：一份**冻结的金标问题集**（`src/test/resources/rag/retrieval-baseline.json`）配一份**冻结的语料**（`MedRetrievalBaselineIntegrationTest` 内的 corpus），在真实 PostgreSQL + pgvector 上把整个集合跑一遍，任何一条不达预期就让构建失败。
+D39 把这件事变成 CI 里会失败的断言：一份**冻结的金标问题集**（`src/test/resources/rag/retrieval-baseline.json`）配一份**冻结的语料**（`RetrievalBaselineCorpus`），在真实 PostgreSQL + pgvector 上把整个集合跑一遍，任何一条不达预期就让构建失败。金标集当前是 **252 条**（`version` 为 `3`），每条用例都带 `source` 记录它的出处（某篇文档的标题 / 小节 / 关键词 / 同义改写，或手写用例的类别），因此扩容后的每一条都能被评审追问「凭什么存在」。
 
 每个用例可以断言三件事，分别对应一类不会报错的回归：
 
@@ -1141,11 +1141,13 @@ D39 把这件事变成 CI 里会失败的断言：一份**冻结的金标问题�
 
 用例里的问题文本**不会**出现在日志、报告或 `toString()` 里（与 `MedRetrievalQuery` 同一条规则）：金标集可能被指向真实问诊问题，而问题文本一旦落盘就是患者数据，报告只用用例名定位。
 
-三条防「基线退化」的自检在 `MedRetrievalBaselineResourceTest` 里离线运行：① 集合结构合法（有名字、有版本、用例名唯一、至少 5 条）；② **每条用例都能失败**（期望或禁止非空，且每条至少禁止一份文档）；③ **集合不是空转的**——用「什么都不返回」与「返回全部」两个替身各跑一遍，必须失败。
+三条防「基线退化」的自检在 `MedRetrievalBaselineResourceTest` 里离线运行：① 集合结构合法（有名字、有版本、用例名唯一、至少 200 条、每条都有来源）；② **每条用例都能失败**（期望或禁止非空，且每条至少禁止一份文档）；③ **集合不是空转的**——用「什么都不返回」与「返回全部」两个替身各跑一遍，必须失败。
+
+`MedRetrievalBaselineQualityGateTest` 把整份集合放在冻结语料与确定性 embedding 上离线跑一遍（与集成评测同一套语料、同样的余弦排序、同样的作用域过滤，只是不需要 Docker），并执行**聚合门禁** `RetrievalQualityGate`：mean recall、MRR、mean NDCG@10 低于阈值即失败。阈值取扩容后基线值（三项均为 `1.0`）向下 1% 即 `0.99`：252 条用例下它允许约两条用例整体退化，不会因单条异常变红；而过滤器成片吃文档或重排退化会同时拉低多项指标，必然越过它。同一门禁也在集成评测里执行，`RetrievalQualityGate` 的类注释记录了完整的取值依据。门禁本身有反证测试：把返回顺序倒过来，NDCG@10 与 MRR 必须跌破阈值。
 
 `MedRetrievalBaselineIntegrationTest` 另外守住「金标集与语料不漂移」：用生产的 `MedRetrievalFilters.matches` 逐条校验期望文档确实落在该用例的作用域内、禁止文档确实落在作用域外。ID 写错或作用域写反会在这里直接失败，而不是伪装成一次「检索质量暴跌」。
 
-跑法：`.\mvnw.cmd "-Dtest=MedRetrievalBaselineIntegrationTest" test`（需要 Docker；CI 的 `integration` job 已经会跑到它）。
+跑法：`.\mvnw.cmd "-Dtest=MedRetrievalBaseline*Test" test`（离线门禁总会运行；集成评测需要 Docker，CI 的 `integration` job 已经会跑到它）。
 
 ---
 

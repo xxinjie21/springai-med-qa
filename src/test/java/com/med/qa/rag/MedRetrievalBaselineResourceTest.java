@@ -42,9 +42,12 @@ class MedRetrievalBaselineResourceTest {
     void theSetIsWellFormed() {
         assertThat(baseline.name()).isNotBlank();
         assertThat(baseline.version()).isNotBlank();
-        // 补强计划要求 30–50 条：足够覆盖常见问题、边界、越权与负样本，又不至于让一次
-        // 集成运行变得不可维护。
-        assertThat(baseline.caseCount()).isBetween(30, 50);
+        // 扩容后的规模下限：足够覆盖常见问题、边界、越权与负样本，并支撑聚合门禁的统计意义。
+        assertThat(baseline.caseCount()).isGreaterThanOrEqualTo(200);
+        assertThat(baseline.cases()).allSatisfy(baselineCase ->
+                assertThat(baselineCase.source())
+                        .as("case '%s' does not record where it came from", baselineCase.name())
+                        .isNotBlank());
 
         List<String> names = baseline.caseNames();
         assertThat(names).doesNotContainNull().allSatisfy(name -> assertThat(name).isNotBlank());

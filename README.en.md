@@ -1365,9 +1365,11 @@ failures turns a probe red — the service is healthy, the endpoint returns 200,
 the configured TAG schema; the answers simply rest on less evidence, or on evidence in the wrong order.
 
 D39 turns that into an assertion CI can fail on: a **frozen golden question set**
-(`src/test/resources/rag/retrieval-baseline.json`) plus a **frozen corpus** (the fixture inside
-`MedRetrievalBaselineIntegrationTest`), evaluated end to end against a real PostgreSQL + pgvector. One case below
-its expectations fails the build.
+(`src/test/resources/rag/retrieval-baseline.json`) plus a **frozen corpus** (`RetrievalBaselineCorpus`),
+evaluated end to end against a real PostgreSQL + pgvector. One case below its expectations fails the
+build. The set currently holds **252 cases** (`version` `3`); every case carries a `source` naming
+where it was derived from (a document title, section, keyword, paraphrase, or category of
+hand-written case), so an expanded set can still answer "why does this case exist".
 
 Each case asserts up to three things, one per silent failure mode:
 
@@ -1403,17 +1405,28 @@ question is patient data. Reports identify cases by name.
 
 Three self-checks keep the baseline from quietly decaying, and they run offline in
 `MedRetrievalBaselineResourceTest`: (1) the set is well formed — named, versioned, uniquely named cases,
-at least five of them; (2) **every case can fail** — it expects something or forbids something, and every
-case forbids at least one document; (3) **the set is not vacuous** — evaluated against a retriever that
-returns nothing and one that returns everything, it must fail both times.
+at least 200 of them, each with a source; (2) **every case can fail** — it expects something or forbids
+something, and every case forbids at least one document; (3) **the set is not vacuous** — evaluated
+against a retriever that returns nothing and one that returns everything, it must fail both times.
+
+`MedRetrievalBaselineQualityGateTest` runs the whole set offline on the frozen corpus with the
+deterministic embedding double (the same corpus, cosine ranking and scope filtering as the integration
+evaluation, without Docker) and enforces the aggregate gate `RetrievalQualityGate`: mean recall, MRR
+and mean NDCG@10 below their thresholds fail the build. The thresholds are the expanded baseline
+(all three are `1.0`) minus a 1% margin, i.e. `0.99`: across 252 cases that tolerates about two cases
+degrading completely without turning a single anomaly red, while a filter eating documents across the
+board or a re-ranking regression lowers several metrics at once and cannot slip under it. The same
+gate runs in the integration evaluation; the class javadoc of `RetrievalQualityGate` records the full
+rationale. The gate has a counter-proof: with the returned order reversed, NDCG@10 and MRR must fall
+below their thresholds.
 
 `MedRetrievalBaselineIntegrationTest` additionally keeps the golden set and the corpus from drifting
 apart: using the production `MedRetrievalFilters.matches` predicate it checks that every expected
 document really sits inside its case's scope and every forbidden one really sits outside it. A mistyped
 identifier or an inverted scope fails there, instead of masquerading as a collapse in retrieval quality.
 
-Run it with `.\mvnw.cmd "-Dtest=MedRetrievalBaselineIntegrationTest" test` (Docker required; the CI
-`integration` job already covers it).
+Run it with `.\mvnw.cmd "-Dtest=MedRetrievalBaseline*Test" test` (the offline gate always runs; the
+integration evaluation needs Docker, and the CI `integration` job covers it).
 
 ---
 

@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.med.qa.config.VectorStoreConfig;
 import com.med.qa.rag.MedDocumentIngestionProperties;
 import com.med.qa.rag.MedDocumentRequest;
-import com.med.qa.rag.MedDocumentScope;
 import com.med.qa.rag.MedDocumentService;
 import com.med.qa.rag.MedPgVectorJdbc;
 import com.med.qa.rag.MedPgVectorProperties;
@@ -20,10 +19,11 @@ import com.med.qa.rag.MedRetrievalFilters;
 import com.med.qa.rag.MedRetrievalProperties;
 import com.med.qa.rag.MedRetrievalQuery;
 import com.med.qa.rag.MedRetrievalService;
+import com.med.qa.rag.RetrievalBaselineCorpus;
+import com.med.qa.rag.RetrievalQualityGate;
 import java.io.IOException;
 import java.time.Clock;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -64,20 +64,6 @@ import org.testcontainers.utility.DockerImageName;
 @ExtendWith(DockerAvailableCondition.class)
 class MedRetrievalBaselineIntegrationTest {
 
-    private static final String TENANT_A = "tenant-a";
-    private static final String TENANT_B = "tenant-b";
-    private static final String DEPT_CARDIO = "dept-cardio";
-    private static final String DEPT_NEURO = "dept-neuro";
-    private static final String PATIENT_ONE = "patient-1";
-    private static final String PATIENT_TWO = "patient-2";
-
-    private static final String DOC_GUIDE_HYPERTENSION = "doc-baseline-guide-hypertension";
-    private static final String DOC_RECORD_PATIENT_ONE = "doc-baseline-record-patient-1";
-    private static final String DOC_RECORD_PATIENT_TWO = "doc-baseline-record-patient-2";
-    private static final String DOC_GUIDE_DIABETES = "doc-baseline-guide-diabetes";
-    private static final String DOC_GUIDE_STROKE = "doc-baseline-guide-stroke";
-    private static final String DOC_GUIDE_HYPERTENSION_B = "doc-baseline-guide-hypertension-b";
-
     private static final String BASELINE_RESOURCE = "rag/retrieval-baseline.json";
 
     /** Negative case of the golden set: a scope the corpus holds nothing for. */
@@ -90,7 +76,7 @@ class MedRetrievalBaselineIntegrationTest {
      * vector makes accidental hash collisions between unrelated clinical terms more likely to shuffle
      * that order. 256 components keep the fixture's ranking a property of its shared tokens.</p>
      */
-    private static final int DIMENSIONS = 256;
+    private static final int DIMENSIONS = RetrievalBaselineCorpus.EMBEDDING_DIMENSIONS;
 
     /** pgvector 表名：每个集成测试类用自己的表，避免容器复用时互相污染。 */
     private static final String TABLE_NAME = "med_retrieval_baseline_it";
@@ -104,7 +90,7 @@ class MedRetrievalBaselineIntegrationTest {
     private static MedRetrievalBaseline baseline;
 
     /** The frozen corpus, keyed by document identifier. */
-    private static Map<String, CorpusDocument> corpus;
+    private static Map<String, RetrievalBaselineCorpus.CorpusDocument> corpus;
 
     @BeforeAll
     static void startInfrastructure() throws IOException {
@@ -134,9 +120,9 @@ class MedRetrievalBaselineIntegrationTest {
         retrievalService = new MedRetrievalService(vectorStore, new MedRetrievalProperties());
         evaluator = new MedRetrievalBaselineEvaluator(retrievalService);
 
-        corpus = corpus();
+        corpus = RetrievalBaselineCorpus.documents();
         List<MedDocumentRequest> requests = new ArrayList<>(corpus.size());
-        for (CorpusDocument document : corpus.values()) {
+        for (RetrievalBaselineCorpus.CorpusDocument document : corpus.values()) {
             requests.add(new MedDocumentRequest(document.id(), document.text(), document.scope(),
                     Map.of("source", document.source())));
         }
@@ -207,6 +193,8 @@ class MedRetrievalBaselineIntegrationTest {
         assertThat(report.meanReciprocalRank()).isEqualTo(1.0d);
         assertThat(report.caseResults()).allSatisfy(result ->
                 assertThat(result.forbiddenHitDocumentIds()).isEmpty());
+        // 聚合门禁：单条用例的 minRecall 可以宽松，整体指标不行（阈值与取值依据见 RetrievalQualityGate）。
+        RetrievalQualityGate.assertPasses(report);
     }
 
     @Test
@@ -229,7 +217,10 @@ class MedRetrievalBaselineIntegrationTest {
         // neighbouring patient's scope every time. If the golden set did not assert isolation, this
         // would still pass.
         MedRetrievalBaselineReport report = evaluator.evaluate(baseline, entry -> idsOf(
-                retrievalService.search(MedRetrievalQuery.builder(entry.query(), patientScope(PATIENT_TWO))
+                retrievalService.search(MedRetrievalQuery.builder(entry.query(),
+                                RetrievalBaselineCorpus.patientScope(RetrievalBaselineCorpus.TENANT_A,
+                                        RetrievalBaselineCorpus.DEPT_CARDIO,
+                                        RetrievalBaselineCorpus.PATIENT_TWO))
                         .topK(entry.topK())
                         .includeSharedDocuments(entry.includeSharedDocuments())
                         .build())));
@@ -255,55 +246,6 @@ class MedRetrievalBaselineIntegrationTest {
     // ---------------------------------------------------------------------------------------------
 
     /**
-     * One document of the frozen corpus.
-     *
-     * @param id     identifier written to the index, must not be blank
-     * @param scope  isolation tags of the document, must not be {@code null}
-     * @param text   document text, indexed verbatim, must not be blank
-     * @param source caller metadata attribute, used to prove that non-reserved metadata survives
-     */
-    private record CorpusDocument(String id, MedDocumentScope scope, String text, String source) {
-    }
-
-    /**
-     * Builds the frozen corpus the golden set was written against.
-     *
-     * <p>Each document carries one distinctive clinical term that appears nowhere else, so the golden
-     * set can pin a ranking without depending on the exact scores a model produces.</p>
-     *
-     * @return the corpus keyed by document identifier, in a stable order, never {@code null}
-     */
-    private static Map<String, CorpusDocument> corpus() {
-        Map<String, CorpusDocument> documents = new LinkedHashMap<>();
-        put(documents, DOC_GUIDE_HYPERTENSION, departmentScope(TENANT_A, DEPT_CARDIO),
-                "高血压 诊疗 指南 首选 药物 钙通道阻滞剂 随访 复诊", "department-guideline");
-        put(documents, DOC_RECORD_PATIENT_ONE, patientScope(PATIENT_ONE),
-                "患者 高血压 用药 记录 钙通道阻滞剂 依从性", "discharge-summary");
-        put(documents, DOC_RECORD_PATIENT_TWO, patientScope(PATIENT_TWO),
-                "患者 糖尿病 用药 记录 二甲双胍 血糖", "discharge-summary");
-        put(documents, DOC_GUIDE_DIABETES, departmentScope(TENANT_A, DEPT_CARDIO),
-                "糖尿病 诊疗 指南 首选 药物 二甲双胍 随访 复诊", "department-guideline");
-        put(documents, DOC_GUIDE_STROKE, departmentScope(TENANT_A, DEPT_NEURO),
-                "脑卒中 诊疗 指南 首选 药物 阿司匹林 随访", "department-guideline");
-        put(documents, DOC_GUIDE_HYPERTENSION_B, departmentScope(TENANT_B, DEPT_CARDIO),
-                "高血压 诊疗 指南 首选 药物 血管紧张素 随访 复诊", "department-guideline");
-        return documents;
-    }
-
-    private static void put(Map<String, CorpusDocument> documents, String id, MedDocumentScope scope,
-                            String text, String source) {
-        documents.put(id, new CorpusDocument(id, scope, text, source));
-    }
-
-    private static MedDocumentScope patientScope(String patientId) {
-        return MedDocumentScope.ofPatient(TENANT_A, DEPT_CARDIO, patientId);
-    }
-
-    private static MedDocumentScope departmentScope(String tenantId, String deptId) {
-        return MedDocumentScope.ofDepartment(tenantId, deptId);
-    }
-
-    /**
      * Tells whether the case's own scope reaches a corpus document, using the production predicate.
      *
      * @param baselineCase case to check
@@ -311,7 +253,7 @@ class MedRetrievalBaselineIntegrationTest {
      * @return {@code true} when the document is inside the case's scope
      */
     private static boolean inScope(MedRetrievalBaselineCase baselineCase, String documentId) {
-        CorpusDocument document = corpus.get(documentId);
+        RetrievalBaselineCorpus.CorpusDocument document = corpus.get(documentId);
         return MedRetrievalFilters.matches(document.scope().toMetadata(), baselineCase.scope(),
                 baselineCase.includeSharedDocuments());
     }
