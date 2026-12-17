@@ -6,7 +6,7 @@ import org.redisson.api.RedissonClient;
 import org.redisson.client.RedisConnectionException;
 import org.redisson.config.Config;
 import org.redisson.config.SingleServerConfig;
-import org.springframework.boot.autoconfigure.data.redis.RedisProperties;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -32,7 +32,7 @@ import java.util.function.IntConsumer;
  * namespace, so Redisson and the Lettuce-based message cache always target the same instance.</p>
  */
 @Configuration
-@EnableConfigurationProperties({MedLockProperties.class, RedisProperties.class})
+@EnableConfigurationProperties({MedLockProperties.class, DataRedisProperties.class})
 public class RedissonConfig {
 
     /** Bean name of the shared Redisson client. */
@@ -57,7 +57,7 @@ public class RedissonConfig {
      */
     @Bean(name = REDISSON_CLIENT, destroyMethod = "shutdown")
     @Lazy
-    public RedissonClient redissonClient(RedisProperties redisProperties,
+    public RedissonClient redissonClient(DataRedisProperties redisProperties,
                                          MedLockProperties lockProperties) {
         return Redisson.create(buildConfig(redisProperties, lockProperties));
     }
@@ -76,7 +76,7 @@ public class RedissonConfig {
      *                                  blank, which would silently fall back to localhost in
      *                                  production
      */
-    public static Config buildConfig(RedisProperties redisProperties, MedLockProperties lockProperties) {
+    public static Config buildConfig(DataRedisProperties redisProperties, MedLockProperties lockProperties) {
         if (redisProperties == null) {
             throw new IllegalArgumentException("redisProperties must not be null");
         }

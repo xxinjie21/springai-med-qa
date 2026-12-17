@@ -61,7 +61,6 @@ spring:
       base-url: ${OPENAI_BASE_URL:https://api.openai.com}
       api-key: ${OPENAI_API_KEY:}
       embedding:
-        embeddings-path: ${OPENAI_EMBEDDINGS_PATH:/v1/embeddings}
         # NONE is a hard requirement, not a tuning knob (D45). Spring AI 1.0.0's
         # OpenAiEmbeddingModel.embed(Document) formats the document through this mode, and
         # DefaultContentFormatter reads EMBED as "every metadata key minus excludedEmbedMetadataKeys"

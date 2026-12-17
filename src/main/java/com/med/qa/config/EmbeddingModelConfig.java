@@ -1,157 +1,135 @@
 package com.med.qa.config;
 
 import com.med.qa.rag.MedEmbeddingProperties;
+import com.openai.client.OpenAIClient;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.observation.ObservationRegistry;
 import org.springframework.ai.document.MetadataMode;
 import org.springframework.ai.embedding.BatchingStrategy;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.embedding.TokenCountBatchingStrategy;
-import org.springframework.ai.model.openai.autoconfigure.OpenAiConnectionProperties;
+import org.springframework.ai.model.openai.autoconfigure.OpenAiAutoConfigurationUtil;
+import org.springframework.ai.model.openai.autoconfigure.OpenAiAutoConfigurationUtil.ResolvedConnectionProperties;
+import org.springframework.ai.model.openai.autoconfigure.OpenAiCommonProperties;
 import org.springframework.ai.model.openai.autoconfigure.OpenAiEmbeddingProperties;
 import org.springframework.ai.openai.OpenAiEmbeddingModel;
 import org.springframework.ai.openai.OpenAiEmbeddingOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
-import org.springframework.ai.retry.RetryUtils;
+import org.springframework.ai.openai.http.okhttp.OpenAiHttpClientBuilderCustomizer;
+import org.springframework.ai.openai.setup.OpenAiSetup;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.retry.support.RetryTemplate;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.ResponseErrorHandler;
-import org.springframework.web.client.RestClient;
+
+import java.util.List;
 
 /**
- * Wiring of the OpenAI-compatible {@link EmbeddingModel} that vectorizes medical documents and
- * queries for the RAG layer.
+ * 装配 RAG 层使用的 OpenAI 兼容 {@link EmbeddingModel}（病历与查询文本 → 向量）。
  *
- * <h2>Everything comes from official components and official properties</h2>
+ * <h2>全部来自官方组件与官方配置</h2>
  * <ul>
- *   <li>the model is Spring AI's {@link OpenAiEmbeddingModel}; no HTTP payload, tokenizer or vector
- *       math is written here;</li>
- *   <li>endpoint and credentials are read from the canonical {@code spring.ai.openai.*} namespace
- *       ({@link OpenAiConnectionProperties} / {@link OpenAiEmbeddingProperties}), with the
- *       embedding-scoped values overriding the connection-wide ones exactly like upstream;</li>
- *   <li>connect / read timeouts come from Boot's {@code spring.http.client.*} because the
- *       auto-configured {@link RestClient.Builder} is reused;</li>
- *   <li>retries and backoff come from {@code spring.ai.retry.*} through the {@link RetryTemplate}
- *       published by Spring AI's retry auto-configuration;</li>
- *   <li>request batching is Spring AI's {@link TokenCountBatchingStrategy}, tuned by
- *       {@link MedEmbeddingProperties}.</li>
+ *   <li>模型用 Spring AI 的 {@link OpenAiEmbeddingModel}：本类不写 HTTP 报文、分词或向量运算；</li>
+ *   <li>HTTP 客户端用官方 {@link OpenAIClient}，由 Spring AI 的 {@link OpenAiSetup} 依据
+ *       {@code spring.ai.openai.*} 装配（{@link OpenAiCommonProperties} /
+ *       {@link OpenAiEmbeddingProperties}，embedding 级配置优先于连接级，与上游约定一致）；</li>
+ *   <li>超时、代理来自同一份解析后的配置（{@code spring.ai.openai.timeout} 等）；</li>
+ *   <li>批量请求用 Spring AI 的 {@link TokenCountBatchingStrategy}，参数由
+ *       {@link MedEmbeddingProperties} 调整。</li>
  * </ul>
  *
- * <p>Because the endpoint is only a base URL, an on-premise OpenAI-compatible gateway (the usual
- * deployment for hospital data) is a pure configuration change.</p>
+ * <p>端点只是 base URL，所以医院常见的「内网 OpenAI 兼容网关」是纯配置切换。</p>
  *
- * <h2>Why the model auto-configuration is switched off</h2>
- * <p>{@code OpenAiEmbeddingAutoConfiguration} builds its model eagerly and throws when no API key is
- * present, which would make the context — and therefore the whole offline test suite — unbootable
- * on a developer machine. {@code application.yml} sets {@code spring.ai.model.*: none} (the official
- * opt-out switch) and the beans below are declared {@link Lazy} instead: a missing key surfaces as a
- * precise {@link IllegalStateException} on first embedding call, never as a startup crash.</p>
+ * <h2>为什么关掉模型自动配置</h2>
+ * <p>{@code OpenAiEmbeddingAutoConfiguration} 会急切构建模型，没有 API key 时直接抛错，
+ * 导致整个上下文（以及离线测试）无法启动。{@code application.yml} 用官方的
+ * {@code spring.ai.model.*: none} 关掉自动配置，下面的 bean 声明为 {@link Lazy}：
+ * 缺 key 时只在第一次真正做 embedding 调用时报精确的 {@link IllegalStateException}，
+ * 而不是启动即崩。</p>
  */
 @Configuration
 @EnableConfigurationProperties({
-        OpenAiConnectionProperties.class,
+        OpenAiCommonProperties.class,
         OpenAiEmbeddingProperties.class,
         MedEmbeddingProperties.class
 })
 public class EmbeddingModelConfig {
 
-    /** Bean name of the OpenAI-compatible HTTP client used for embeddings. */
+    /** embedding 使用的 OpenAI 兼容 HTTP 客户端 bean 名 */
     public static final String EMBEDDING_API = "medEmbeddingApi";
 
-    /** Bean name of the embedding model consumed by the vector store. */
+    /** 向量库消费的 embedding 模型 bean 名 */
     public static final String EMBEDDING_MODEL = "medEmbeddingModel";
 
-    /** Bean name of the token-aware batching strategy. */
+    /** 按 token 计数的分批策略 bean 名 */
     public static final String BATCHING_STRATEGY = "medEmbeddingBatchingStrategy";
 
-    /** Header carrying the OpenAI organization id, when configured. */
-    public static final String ORGANIZATION_HEADER = "OpenAI-Organization";
-
-    /** Header carrying the OpenAI project id, when configured. */
-    public static final String PROJECT_HEADER = "OpenAI-Project";
-
     /**
-     * Metadata mode the embedding model falls back to when
-     * {@code spring.ai.openai.embedding.metadata-mode} is not configured.
+     * {@code spring.ai.openai.embedding.metadata-mode} 未配置时的安全默认值。
      *
-     * <p>Deliberately {@link MetadataMode#NONE}, and deliberately <em>not</em> Spring AI's own
-     * default ({@link MetadataMode#EMBED}, the field initializer of
-     * {@code OpenAiEmbeddingProperties}): {@code OpenAiEmbeddingModel.embed(Document)} formats the
-     * document through this mode and {@code DefaultContentFormatter} reads {@code EMBED} as "every
-     * metadata key minus {@code excludedEmbedMetadataKeys}", so {@code EMBED} would splice the
-     * {@code tenant_id} / {@code dept_id} / {@code patient_id} isolation tags into the embedded
-     * text — polluting similarity and writing the isolation labels into the vector. A deployment
-     * that clears or omits the property has to fail safe, not inherit the framework default (D45).
-     * {@code EmbeddingMetadataContractTest} pins the effective configuration value to this
-     * constant.</p>
+     * <p>固定用 {@link MetadataMode#NONE}：{@code OpenAiEmbeddingModel.embed(Document)}
+     * 会按该模式格式化文档，{@code DefaultContentFormatter} 对 {@code EMBED} 的语义是
+     * 「除 excludedEmbedMetadataKeys 外的全部元数据」。若沿用 {@code EMBED}，
+     * {@code tenant_id} / {@code dept_id} / {@code patient_id} 这些隔离标签会被拼进
+     * 参与相似度计算的文本、并写进向量，既污染相似度又泄露隔离信息。
+     * 因此部署时清空或漏配该属性必须落到安全值，不能继承框架默认。
+     * {@code EmbeddingMetadataContractTest} 把生效值钉在这个常量上。</p>
      */
     public static final MetadataMode SAFE_METADATA_MODE = MetadataMode.NONE;
 
     /**
-     * Creates the OpenAI-compatible API client used by the embedding model.
+     * 创建 embedding 模型使用的 OpenAI 兼容 HTTP 客户端。
      *
-     * @param connectionProperties         connection-wide {@code spring.ai.openai.*} settings, must
-     *                                     not be {@code null}
-     * @param embeddingProperties          embedding-scoped {@code spring.ai.openai.embedding.*}
-     *                                     settings, must not be {@code null}
-     * @param restClientBuilderProvider    provider of Boot's auto-configured builder, so
-     *                                     {@code spring.http.client.*} timeouts apply
-     * @param responseErrorHandlerProvider provider of the error handler published by Spring AI's
-     *                                     retry auto-configuration
-     * @return the configured client, never {@code null}
-     * @throws IllegalStateException if no base URL or no API key is configured
+     * @param connectionProperties        连接级 {@code spring.ai.openai.*} 配置，非空
+     * @param embeddingProperties         embedding 级 {@code spring.ai.openai.embedding.*} 配置，非空
+     * @param observationRegistryProvider 客户端观测用的 Micrometer 注册表提供者
+     * @param meterRegistryProvider       连接池指标用的注册表提供者（仅配置开启时使用）
+     * @param httpClientCustomizers       Spring AI 发布的 OkHttp 定制器
+     * @return 配置好的客户端，非空
+     * @throws IllegalStateException 没有配置 base URL 或 API key
      */
     @Bean(name = EMBEDDING_API)
     @Lazy
-    public OpenAiApi medEmbeddingApi(OpenAiConnectionProperties connectionProperties,
-                                     OpenAiEmbeddingProperties embeddingProperties,
-                                     ObjectProvider<RestClient.Builder> restClientBuilderProvider,
-                                     ObjectProvider<ResponseErrorHandler> responseErrorHandlerProvider) {
-        return buildOpenAiApi(connectionProperties, embeddingProperties,
-                restClientBuilderProvider.getIfUnique(RestClient::builder),
-                responseErrorHandlerProvider.getIfUnique(() -> RetryUtils.DEFAULT_RESPONSE_ERROR_HANDLER));
+    public OpenAIClient medEmbeddingApi(OpenAiCommonProperties connectionProperties,
+                                        OpenAiEmbeddingProperties embeddingProperties,
+                                        ObjectProvider<ObservationRegistry> observationRegistryProvider,
+                                        ObjectProvider<MeterRegistry> meterRegistryProvider,
+                                        ObjectProvider<OpenAiHttpClientBuilderCustomizer> httpClientCustomizers) {
+        return buildOpenAiClient(connectionProperties, embeddingProperties,
+                observationRegistryProvider.getIfUnique(() -> ObservationRegistry.NOOP),
+                meterRegistryProvider.getIfAvailable(),
+                httpClientCustomizers.orderedStream().toList());
     }
 
     /**
-     * Creates the embedding model injected into the vector store.
+     * 创建向量库使用的 embedding 模型。
      *
-     * <p>Declared {@link Lazy}: no credential is required until RAG is actually exercised.</p>
+     * <p>声明为 {@link Lazy}：真正用到 RAG 之前不需要任何凭据。</p>
      *
-     * @param openAiApi                  the API client, must not be {@code null}
-     * @param embeddingProperties        embedding options ({@code model}, {@code dimensions}, ...),
-     *                                   must not be {@code null}
-     * @param medProperties              project-side embedding tuning, must not be {@code null}
-     * @param retryTemplateProvider      provider of the {@code spring.ai.retry.*} retry template
-     * @param observationRegistryProvider provider of the Micrometer registry used for model metrics
-     * @return the configured embedding model, never {@code null}
-     * @throws IllegalStateException if the endpoint, credentials, model name or vector width are
-     *                               inconsistent with the configured index
+     * @param openAiClient                API 客户端，非空
+     * @param embeddingProperties         embedding 选项（model、dimensions 等），非空
+     * @param medProperties               项目侧的 embedding 调优配置，非空
+     * @param observationRegistryProvider 模型指标用的 Micrometer 注册表提供者
+     * @return 配置好的 embedding 模型，非空
+     * @throws IllegalStateException 端点、凭据、模型名或向量维度与已建索引不一致
      */
     @Bean(name = EMBEDDING_MODEL)
     @Lazy
-    public EmbeddingModel medEmbeddingModel(OpenAiApi openAiApi,
+    public EmbeddingModel medEmbeddingModel(OpenAIClient openAiClient,
                                             OpenAiEmbeddingProperties embeddingProperties,
                                             MedEmbeddingProperties medProperties,
-                                            ObjectProvider<RetryTemplate> retryTemplateProvider,
                                             ObjectProvider<ObservationRegistry> observationRegistryProvider) {
-        return buildEmbeddingModel(openAiApi, embeddingProperties, medProperties,
-                retryTemplateProvider.getIfUnique(() -> RetryUtils.DEFAULT_RETRY_TEMPLATE),
+        return buildEmbeddingModel(openAiClient, embeddingProperties, medProperties,
                 observationRegistryProvider.getIfUnique(() -> ObservationRegistry.NOOP));
     }
 
     /**
-     * Creates the batching strategy the vector store uses to split large ingestions into
-     * token-bounded embedding requests.
+     * 创建分批策略：大批量入库时按 token 上限切成多次 embedding 请求。
      *
-     * @param properties batching tuning, must not be {@code null}
-     * @return the official token-count batching strategy, never {@code null}
-     * @throws IllegalArgumentException if {@code properties} is {@code null}
+     * @param properties 分批参数，非空
+     * @return 官方的按 token 计数策略，非空
+     * @throws IllegalArgumentException 参数为空
      */
     @Bean(name = BATCHING_STRATEGY)
     @Lazy
@@ -160,70 +138,68 @@ public class EmbeddingModelConfig {
     }
 
     /**
-     * Builds the OpenAI-compatible client from the official properties.
+     * 用官方配置构建 OpenAI 兼容客户端。
      *
-     * <p>Exposed as a static method so the mapping can be asserted without a running server: the
-     * client performs no I/O until an embedding request is issued.</p>
+     * <p>做成静态方法便于不起服务就断言配置映射：发请求之前客户端不做任何 I/O。</p>
      *
-     * @param connectionProperties connection-wide settings, must not be {@code null}
-     * @param embeddingProperties  embedding-scoped settings, must not be {@code null}
-     * @param restClientBuilder    HTTP client builder carrying Boot's timeout settings, must not be
-     *                             {@code null}
-     * @param responseErrorHandler error handler classifying retryable responses, must not be
-     *                             {@code null}
-     * @return the configured client, never {@code null}
-     * @throws IllegalArgumentException if an argument is {@code null}
-     * @throws IllegalStateException    if no base URL or API key is configured
+     * @param connectionProperties 连接级配置，非空
+     * @param embeddingProperties  embedding 级配置，非空
+     * @param observationRegistry  观测注册表，非空
+     * @param meterRegistry        连接池指标注册表，可为 null
+     * @param httpClientCustomizers OkHttp 定制器，可为 null（按空处理）
+     * @return 配置好的客户端，非空
+     * @throws IllegalArgumentException 必填参数为空
+     * @throws IllegalStateException    没有配置 base URL 或 API key
      */
-    public static OpenAiApi buildOpenAiApi(OpenAiConnectionProperties connectionProperties,
-                                           OpenAiEmbeddingProperties embeddingProperties,
-                                           RestClient.Builder restClientBuilder,
-                                           ResponseErrorHandler responseErrorHandler) {
+    public static OpenAIClient buildOpenAiClient(OpenAiCommonProperties connectionProperties,
+                                                 OpenAiEmbeddingProperties embeddingProperties,
+                                                 ObservationRegistry observationRegistry,
+                                                 MeterRegistry meterRegistry,
+                                                 List<OpenAiHttpClientBuilderCustomizer> httpClientCustomizers) {
         requireNonNull(connectionProperties, "connectionProperties");
         requireNonNull(embeddingProperties, "embeddingProperties");
-        requireNonNull(restClientBuilder, "restClientBuilder");
-        requireNonNull(responseErrorHandler, "responseErrorHandler");
+        requireNonNull(observationRegistry, "observationRegistry");
 
-        return OpenAiApi.builder()
-                .baseUrl(resolveBaseUrl(connectionProperties, embeddingProperties))
-                .apiKey(resolveApiKey(connectionProperties, embeddingProperties))
-                .headers(resolveHeaders(connectionProperties, embeddingProperties))
-                .embeddingsPath(resolveEmbeddingsPath(embeddingProperties))
-                .restClientBuilder(restClientBuilder)
-                .responseErrorHandler(responseErrorHandler)
-                .build();
+        // 1. 与自动配置同一条解析：模型级配置优先于连接级
+        ResolvedConnectionProperties resolved =
+                OpenAiAutoConfigurationUtil.resolveCommonProperties(connectionProperties, embeddingProperties);
+        // 2. 先做精确的缺项检查，再交给官方装配（否则错误信息来自 SDK 内部，难以定位）
+        resolved.setBaseUrl(resolveBaseUrl(connectionProperties, embeddingProperties));
+        resolved.setApiKey(resolveApiKey(connectionProperties, embeddingProperties));
+        // 3. 官方 setup 统一处理端点、凭据、超时、代理、自定义头与观测
+        return OpenAiSetup.setupSyncClient(
+                resolved.getBaseUrl(), resolved.getApiKey(), resolved.getCredential(),
+                resolved.getMicrosoftDeploymentName(), resolved.getMicrosoftFoundryServiceVersion(),
+                resolved.getOrganizationId(), resolved.isMicrosoftFoundry(), resolved.isGitHubModels(),
+                resolved.getModel(), resolved.getTimeout(), resolved.getMaxRetries(), resolved.getProxy(),
+                resolved.getCustomHeaders(), observationRegistry, meterRegistry,
+                httpClientCustomizers == null ? List.of() : httpClientCustomizers);
     }
 
     /**
-     * Builds the embedding model and validates it against the vector index topology.
+     * 构建 embedding 模型并按向量索引的维度拓扑做校验。
      *
-     * <p>The metadata mode is taken from the official property and falls back to
-     * {@link #SAFE_METADATA_MODE} when it is absent, so a deployment can never silently inherit
-     * Spring AI's {@code EMBED} default and start writing the isolation tags into the vector
-     * (D45).</p>
+     * <p>metadata 模式取官方配置值，缺省落到 {@link #SAFE_METADATA_MODE}，
+     * 保证不会悄悄继承 {@code EMBED} 而把隔离标签写进向量。</p>
      *
-     * @param openAiApi           API client, must not be {@code null}
-     * @param embeddingProperties embedding options, must not be {@code null}
-     * @param medProperties       project-side tuning, must not be {@code null}
-     * @param retryTemplate       retry policy, must not be {@code null}
-     * @param observationRegistry observation registry, must not be {@code null}
-     * @return the configured model, never {@code null}
-     * @throws IllegalArgumentException if an argument is {@code null}
-     * @throws IllegalStateException    if the model name is blank, or the requested vector width
-     *                                  disagrees with the width of the configured index
+     * @param openAiClient        API 客户端，非空
+     * @param embeddingProperties embedding 选项，非空
+     * @param medProperties       项目侧调优配置，非空
+     * @param observationRegistry 观测注册表，非空
+     * @return 配置好的模型，非空
+     * @throws IllegalArgumentException 参数为空
+     * @throws IllegalStateException    模型名为空，或请求维度与已建索引宽度不一致
      */
-    public static OpenAiEmbeddingModel buildEmbeddingModel(OpenAiApi openAiApi,
+    public static OpenAiEmbeddingModel buildEmbeddingModel(OpenAIClient openAiClient,
                                                            OpenAiEmbeddingProperties embeddingProperties,
                                                            MedEmbeddingProperties medProperties,
-                                                           RetryTemplate retryTemplate,
                                                            ObservationRegistry observationRegistry) {
-        requireNonNull(openAiApi, "openAiApi");
+        requireNonNull(openAiClient, "openAiClient");
         requireNonNull(embeddingProperties, "embeddingProperties");
         requireNonNull(medProperties, "medProperties");
-        requireNonNull(retryTemplate, "retryTemplate");
         requireNonNull(observationRegistry, "observationRegistry");
 
-        OpenAiEmbeddingOptions options = embeddingProperties.getOptions();
+        OpenAiEmbeddingOptions options = embeddingProperties.toOptions();
         if (options == null) {
             throw new IllegalStateException(
                     OpenAiEmbeddingProperties.CONFIG_PREFIX + ".options must be configured");
@@ -237,19 +213,21 @@ public class EmbeddingModelConfig {
         MetadataMode metadataMode = embeddingProperties.getMetadataMode() != null
                 ? embeddingProperties.getMetadataMode()
                 : SAFE_METADATA_MODE;
-        return new OpenAiEmbeddingModel(openAiApi, metadataMode, options, retryTemplate, observationRegistry);
+        return OpenAiEmbeddingModel.builder()
+                .openAiClient(openAiClient)
+                .metadataMode(metadataMode)
+                .options(options)
+                .observationRegistry(observationRegistry)
+                .build();
     }
 
     /**
-     * Fails fast when the model is asked for vectors the RediSearch index cannot store.
+     * 维度对不上就尽早失败：RediSearch 索引宽度建库时固定，换模型后才发现只会变成入库被拒。
      *
-     * <p>The index is created once with a fixed width; a later model swap that changes the width
-     * would otherwise be discovered as rejected writes at ingestion time.</p>
-     *
-     * @param medProperties project-side tuning holding the index width, must not be {@code null}
-     * @param options       the official embedding options, must not be {@code null}
-     * @throws IllegalArgumentException if an argument is {@code null}
-     * @throws IllegalStateException    if both widths are set and disagree
+     * @param medProperties 持有索引宽度的项目侧配置，非空
+     * @param options       官方 embedding 选项，非空
+     * @throws IllegalArgumentException 参数为空
+     * @throws IllegalStateException    两边都配了宽度且不一致
      */
     public static void verifyDimensions(MedEmbeddingProperties medProperties, OpenAiEmbeddingOptions options) {
         requireNonNull(medProperties, "medProperties");
@@ -267,11 +245,11 @@ public class EmbeddingModelConfig {
     }
 
     /**
-     * Builds the token-aware batching strategy.
+     * 构建按 token 计数的分批策略。
      *
-     * @param properties batching tuning, must not be {@code null}
-     * @return the official strategy, never {@code null}
-     * @throws IllegalArgumentException if {@code properties} is {@code null}
+     * @param properties 分批参数，非空
+     * @return 官方策略，非空
+     * @throws IllegalArgumentException 参数为空
      */
     public static TokenCountBatchingStrategy buildBatchingStrategy(MedEmbeddingProperties properties) {
         requireNonNull(properties, "properties");
@@ -280,15 +258,15 @@ public class EmbeddingModelConfig {
     }
 
     /**
-     * Resolves the endpoint, letting the embedding-scoped value win over the connection-wide one.
+     * 解析端点：embedding 级配置优先于连接级。
      *
-     * @param connectionProperties connection-wide settings, must not be {@code null}
-     * @param embeddingProperties  embedding-scoped settings, must not be {@code null}
-     * @return the base URL to call, never blank
-     * @throws IllegalArgumentException if an argument is {@code null}
-     * @throws IllegalStateException    if neither level configures a base URL
+     * @param connectionProperties 连接级配置，非空
+     * @param embeddingProperties  embedding 级配置，非空
+     * @return 实际调用的 base URL，非空
+     * @throws IllegalArgumentException 参数为空
+     * @throws IllegalStateException    两级都没配 base URL
      */
-    public static String resolveBaseUrl(OpenAiConnectionProperties connectionProperties,
+    public static String resolveBaseUrl(OpenAiCommonProperties connectionProperties,
                                         OpenAiEmbeddingProperties embeddingProperties) {
         requireNonNull(connectionProperties, "connectionProperties");
         requireNonNull(embeddingProperties, "embeddingProperties");
@@ -298,23 +276,22 @@ public class EmbeddingModelConfig {
                 : connectionProperties.getBaseUrl();
         if (!StringUtils.hasText(baseUrl)) {
             throw new IllegalStateException(
-                    "No embedding endpoint configured: set " + OpenAiConnectionProperties.CONFIG_PREFIX
+                    "No embedding endpoint configured: set " + OpenAiCommonProperties.CONFIG_PREFIX
                             + ".base-url (or " + OpenAiEmbeddingProperties.CONFIG_PREFIX + ".base-url)");
         }
         return baseUrl;
     }
 
     /**
-     * Resolves the credential, letting the embedding-scoped value win over the connection-wide one.
+     * 解析凭据：embedding 级配置优先于连接级。
      *
-     * @param connectionProperties connection-wide settings, must not be {@code null}
-     * @param embeddingProperties  embedding-scoped settings, must not be {@code null}
-     * @return the API key to send, never blank
-     * @throws IllegalArgumentException if an argument is {@code null}
-     * @throws IllegalStateException    if neither level configures a key; the message names the
-     *                                  property to set rather than leaking any value
+     * @param connectionProperties 连接级配置，非空
+     * @param embeddingProperties  embedding 级配置，非空
+     * @return 实际发送的 API key，非空
+     * @throws IllegalArgumentException 参数为空
+     * @throws IllegalStateException    两级都没配 key；提示里只说该配哪个属性，不回显值
      */
-    public static String resolveApiKey(OpenAiConnectionProperties connectionProperties,
+    public static String resolveApiKey(OpenAiCommonProperties connectionProperties,
                                        OpenAiEmbeddingProperties embeddingProperties) {
         requireNonNull(connectionProperties, "connectionProperties");
         requireNonNull(embeddingProperties, "embeddingProperties");
@@ -324,54 +301,11 @@ public class EmbeddingModelConfig {
                 : connectionProperties.getApiKey();
         if (!StringUtils.hasText(apiKey)) {
             throw new IllegalStateException(
-                    "No embedding API key configured: set " + OpenAiConnectionProperties.CONFIG_PREFIX
+                    "No embedding API key configured: set " + OpenAiCommonProperties.CONFIG_PREFIX
                             + ".api-key (or " + OpenAiEmbeddingProperties.CONFIG_PREFIX + ".api-key), "
                             + "typically through the OPENAI_API_KEY environment variable");
         }
         return apiKey;
-    }
-
-    /**
-     * Resolves the embeddings path of the OpenAI-compatible endpoint.
-     *
-     * @param embeddingProperties embedding-scoped settings, must not be {@code null}
-     * @return the configured path, or the official default when unset
-     * @throws IllegalArgumentException if {@code embeddingProperties} is {@code null}
-     */
-    public static String resolveEmbeddingsPath(OpenAiEmbeddingProperties embeddingProperties) {
-        requireNonNull(embeddingProperties, "embeddingProperties");
-        return StringUtils.hasText(embeddingProperties.getEmbeddingsPath())
-                ? embeddingProperties.getEmbeddingsPath()
-                : OpenAiEmbeddingProperties.DEFAULT_EMBEDDINGS_PATH;
-    }
-
-    /**
-     * Builds the tenancy headers understood by OpenAI-compatible gateways.
-     *
-     * @param connectionProperties connection-wide settings, must not be {@code null}
-     * @param embeddingProperties  embedding-scoped settings, must not be {@code null}
-     * @return headers to attach to every embedding call, never {@code null} (possibly empty)
-     * @throws IllegalArgumentException if an argument is {@code null}
-     */
-    public static MultiValueMap<String, String> resolveHeaders(OpenAiConnectionProperties connectionProperties,
-                                                               OpenAiEmbeddingProperties embeddingProperties) {
-        requireNonNull(connectionProperties, "connectionProperties");
-        requireNonNull(embeddingProperties, "embeddingProperties");
-
-        MultiValueMap<String, String> headers = new LinkedMultiValueMap<>();
-        String organizationId = StringUtils.hasText(embeddingProperties.getOrganizationId())
-                ? embeddingProperties.getOrganizationId()
-                : connectionProperties.getOrganizationId();
-        if (StringUtils.hasText(organizationId)) {
-            headers.add(ORGANIZATION_HEADER, organizationId);
-        }
-        String projectId = StringUtils.hasText(embeddingProperties.getProjectId())
-                ? embeddingProperties.getProjectId()
-                : connectionProperties.getProjectId();
-        if (StringUtils.hasText(projectId)) {
-            headers.add(PROJECT_HEADER, projectId);
-        }
-        return headers;
     }
 
     private static void requireNonNull(Object value, String name) {

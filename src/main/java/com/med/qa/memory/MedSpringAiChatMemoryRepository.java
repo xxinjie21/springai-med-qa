@@ -242,7 +242,7 @@ public class MedSpringAiChatMemoryRepository implements ChatMemoryRepository {
         }
         String content = entity.getContent() == null ? "" : entity.getContent();
         return switch (entity.getRole()) {
-            case ASSISTANT -> new AssistantMessage(content, metadata);
+            case ASSISTANT -> AssistantMessage.builder().content(content).properties(metadata).build();
             case SYSTEM -> SystemMessage.builder().text(content).metadata(metadata).build();
             default -> UserMessage.builder().text(content).metadata(metadata).build();
         };

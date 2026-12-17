@@ -11,11 +11,11 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -107,10 +107,10 @@ class RagAdminAuthorizationContractTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @MockitoBean
     private MedDocumentService documentService;
 
-    @MockBean
+    @MockitoBean
     private MedRetrievalService retrievalService;
 
     private MvcResult post(String path, String apiKey, String body) throws Exception {
@@ -263,7 +263,8 @@ class RagAdminAuthorizationContractTest {
         @Test
         @DisplayName("a patient-scoped delete reaches the service with the principal's coordinates")
         void patientScopeIsDeleted() throws Exception {
-            MvcResult result = post(DELETE, STAFF_KEY, "{\"patientId\":\"pat-77\"}");
+            MvcResult result = post(DELETE, STAFF_KEY,
+                    "{\"patientId\":\"pat-77\",\"confirmDepartmentWide\":false}");
 
             assertThat(result.getResponse().getStatus()).isEqualTo(200);
             assertThat(body(result)).contains("\"patientScoped\":true");
@@ -274,7 +275,7 @@ class RagAdminAuthorizationContractTest {
         @Test
         @DisplayName("an unconfirmed department-wide delete is refused and deletes nothing")
         void departmentWideNeedsConfirmation() throws Exception {
-            MvcResult result = post(DELETE, STAFF_KEY, "{}");
+            MvcResult result = post(DELETE, STAFF_KEY, "{\"confirmDepartmentWide\":false}");
 
             assertThat(body(result)).contains(BAD_REQUEST_CODE);
             verifyNoInteractions(documentService);
@@ -316,7 +317,8 @@ class RagAdminAuthorizationContractTest {
         void noIdBasedDeleteExists() throws Exception {
             // The pre-D42 payload shape. The field is unknown now, so Jackson ignores it and the request
             // degrades to an unconfirmed department-wide delete — refused, not silently widened.
-            MvcResult result = post(DELETE, STAFF_KEY, "{\"ids\":[\"doc-of-another-department\"]}");
+            MvcResult result = post(DELETE, STAFF_KEY,
+                    "{\"ids\":[\"doc-of-another-department\"],\"confirmDepartmentWide\":false}");
 
             assertThat(body(result)).contains(BAD_REQUEST_CODE);
             verifyNoInteractions(documentService);

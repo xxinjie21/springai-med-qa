@@ -201,7 +201,7 @@ class ReadmeDocumentationTest {
     void advertisedVersionsMatchTheBuild() {
         Map<String, String> pinned = Map.of(
                 "hutool.version", "Hutool",
-                "spring-ai.version", "Spring AI 1.0.0",
+                "spring-ai.version", "Spring AI 2.0.1",
                 "shardingsphere.version", "ShardingSphere-JDBC 5.5.2",
                 "redisson.version", "Redisson 3.45.1",
                 "protobuf-java.version", "Protobuf 4.29.3",

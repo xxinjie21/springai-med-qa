@@ -10,7 +10,7 @@ import org.springframework.ai.model.openai.autoconfigure.OpenAiEmbeddingProperti
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.retry.support.RetryTemplate;
+import org.springframework.core.retry.RetryTemplate;
 import org.springframework.test.context.TestPropertySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -93,7 +93,6 @@ class EmbeddingModelContextTest {
     void officialPropertiesAreBound() {
         OpenAiEmbeddingProperties properties = context.getBean(OpenAiEmbeddingProperties.class);
 
-        assertThat(properties.getEmbeddingsPath()).isEqualTo("/v1/embeddings");
         // NONE, not EMBED (D45): EMBED is Spring AI's own default and splices every metadata key -
         // including the tenant/dept/patient isolation tags - into the embedded text.
         assertThat(properties.getMetadataMode()).isEqualTo(MetadataMode.NONE);

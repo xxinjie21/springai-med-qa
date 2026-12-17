@@ -88,7 +88,7 @@ import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.boot.autoconfigure.data.redis.RedisProperties;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisProperties;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -1114,7 +1114,7 @@ class MedStorageAndLockIntegrationTest {
     }
 
     private static RedissonClient buildRedissonClient() {
-        RedisProperties redisProperties = new RedisProperties();
+        DataRedisProperties redisProperties = new DataRedisProperties();
         redisProperties.setHost(redis.getHost());
         redisProperties.setPort(redis.getMappedPort(6379));
         redisProperties.setDatabase(0);

@@ -4,7 +4,7 @@ import com.med.qa.actuator.MedStorageHealthIndicator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.boot.actuate.health.Health;
+import org.springframework.boot.health.contributor.Health;
 
 import java.util.Set;
 import org.mockito.Mockito;

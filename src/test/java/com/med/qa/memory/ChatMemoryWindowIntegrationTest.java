@@ -142,7 +142,8 @@ class ChatMemoryWindowIntegrationTest {
     @Test
     @DisplayName("medical role is preserved when persisted through the bridge")
     void rolePreservedWhenPersisted() {
-        window.add(CONVERSATION_ID, new AssistantMessage("answer", new HashMap<>()));
+        window.add(CONVERSATION_ID,
+                AssistantMessage.builder().content("answer").properties(new HashMap<>()).build());
         window.add(CONVERSATION_ID, SystemMessage.builder().text("directive").build());
 
         assertThat(store).extracting(ChatMessageDO::getRole)

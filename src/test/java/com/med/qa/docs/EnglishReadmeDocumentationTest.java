@@ -163,7 +163,7 @@ class EnglishReadmeDocumentationTest {
     @Test
     @DisplayName("the advertised versions are the ones the build actually pins")
     void advertisedVersionsMatchTheBuild() {
-        List<String> versions = List.of("3.4.5", "1.0.0", "5.5.2", "3.45.1", "4.29.3", "0.8.13", "2.8.5");
+        List<String> versions = List.of("4.1.1", "2.0.1", "5.5.2", "3.45.1", "4.29.3", "0.8.13", "2.8.5");
         versions.forEach(version -> {
             assertThat(pom).as("pom must pin %s", version).contains(version);
             assertThat(english).as("README.en.md must advertise %s", version).contains(version);

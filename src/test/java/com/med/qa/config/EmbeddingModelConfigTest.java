@@ -1,6 +1,8 @@
 package com.med.qa.config;
 
 import com.med.qa.rag.MedEmbeddingProperties;
+import com.openai.client.OpenAIClient;
+import com.openai.core.ClientOptions;
 import io.micrometer.observation.ObservationRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -11,22 +13,21 @@ import org.springframework.ai.document.MetadataMode;
 import org.springframework.ai.embedding.BatchingStrategy;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.embedding.TokenCountBatchingStrategy;
-import org.springframework.ai.model.ApiKey;
-import org.springframework.ai.model.openai.autoconfigure.OpenAiConnectionProperties;
+import org.springframework.ai.model.openai.autoconfigure.OpenAiAutoConfigurationUtil;
+import org.springframework.ai.model.openai.autoconfigure.OpenAiAutoConfigurationUtil.ResolvedConnectionProperties;
+import org.springframework.ai.model.openai.autoconfigure.OpenAiCommonProperties;
 import org.springframework.ai.model.openai.autoconfigure.OpenAiEmbeddingProperties;
 import org.springframework.ai.openai.OpenAiEmbeddingModel;
 import org.springframework.ai.openai.OpenAiEmbeddingOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
-import org.springframework.ai.retry.RetryUtils;
+import org.springframework.ai.openai.http.okhttp.OpenAiHttpClientBuilderCustomizer;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.retry.support.RetryTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.util.MultiValueMap;
-import org.springframework.web.client.ResponseErrorHandler;
-import org.springframework.web.client.RestClient;
 
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -38,7 +39,7 @@ import static org.mockito.Mockito.when;
 /**
  * Unit tests for {@link EmbeddingModelConfig}.
  *
- * <p>No embedding endpoint is contacted: {@code OpenAiApi} and {@code OpenAiEmbeddingModel} only
+ * <p>No embedding endpoint is contacted: {@code OpenAIClient} and {@code OpenAiEmbeddingModel} only
  * perform I/O when a request is issued, so the wiring can be asserted offline. What is verified is
  * that the official {@code spring.ai.openai.*} properties end up in the right places, that the
  * embedding-scoped overrides beat the connection-wide ones, and that every misconfiguration that
@@ -53,7 +54,7 @@ class EmbeddingModelConfigTest {
 
     private EmbeddingModelConfig config;
 
-    private OpenAiConnectionProperties connection;
+    private OpenAiCommonProperties connection;
 
     private OpenAiEmbeddingProperties embedding;
 
@@ -73,10 +74,24 @@ class EmbeddingModelConfigTest {
         return provider;
     }
 
+    /** Emulates the ordered stream Spring AI uses to collect the OkHttp customizers. */
+    @SuppressWarnings("unchecked")
+    private static ObjectProvider<OpenAiHttpClientBuilderCustomizer> customizerProvider(
+            OpenAiHttpClientBuilderCustomizer... customizers) {
+        ObjectProvider<OpenAiHttpClientBuilderCustomizer> provider = mock(ObjectProvider.class);
+        when(provider.orderedStream()).thenReturn(Stream.of(customizers));
+        return provider;
+    }
+
+    /** 官方 SDK 把端点、凭据与租户信息都收在 {@code ClientOptions} 里。 */
+    private static ClientOptions clientOptions(OpenAIClient client) {
+        return (ClientOptions) ReflectionTestUtils.getField(client, "clientOptions");
+    }
+
     @BeforeEach
     void setUp() {
         config = new EmbeddingModelConfig();
-        connection = new OpenAiConnectionProperties();
+        connection = new OpenAiCommonProperties();
         connection.setBaseUrl(BASE_URL);
         connection.setApiKey(API_KEY);
         embedding = new OpenAiEmbeddingProperties();
@@ -162,50 +177,38 @@ class EmbeddingModelConfigTest {
     }
 
     @Nested
-    @DisplayName("embeddings path and headers")
-    class PathAndHeaders {
-
-        @Test
-        @DisplayName("uses the official default path when unset")
-        void defaultsToOfficialPath() {
-            assertThat(EmbeddingModelConfig.resolveEmbeddingsPath(embedding))
-                    .isEqualTo(OpenAiEmbeddingProperties.DEFAULT_EMBEDDINGS_PATH);
-        }
-
-        @Test
-        @DisplayName("honours a gateway specific path")
-        void honoursGatewayPath() {
-            embedding.setEmbeddingsPath("/api/v1/embeddings");
-
-            assertThat(EmbeddingModelConfig.resolveEmbeddingsPath(embedding)).isEqualTo("/api/v1/embeddings");
-        }
+    @DisplayName("common property resolution")
+    class CommonPropertyResolution {
 
         @Test
         @DisplayName("no tenancy header is sent when none is configured")
         void noHeadersWhenUnconfigured() {
-            assertThat(EmbeddingModelConfig.resolveHeaders(connection, embedding)).isEmpty();
+            assertThat(OpenAiAutoConfigurationUtil.resolveCommonProperties(connection, embedding)
+                    .getCustomHeaders()).isEmpty();
         }
 
         @Test
-        @DisplayName("organization and project headers are taken from the most specific level")
+        @DisplayName("organization and custom headers are taken from the most specific level")
         void headersUseMostSpecificLevel() {
-            connection.setOrganizationId("org-hospital");
-            connection.setProjectId("proj-connection");
-            embedding.setProjectId("proj-embedding");
+            connection.setOrganizationId("org-connection");
+            connection.setCustomHeaders(Map.of("X-Gateway", "connection"));
+            embedding.setOrganizationId("org-embedding");
+            embedding.setCustomHeaders(Map.of("X-Gateway", "embedding"));
 
-            MultiValueMap<String, String> headers = EmbeddingModelConfig.resolveHeaders(connection, embedding);
+            ResolvedConnectionProperties resolved =
+                    OpenAiAutoConfigurationUtil.resolveCommonProperties(connection, embedding);
 
-            assertThat(headers.getFirst(EmbeddingModelConfig.ORGANIZATION_HEADER)).isEqualTo("org-hospital");
-            assertThat(headers.getFirst(EmbeddingModelConfig.PROJECT_HEADER)).isEqualTo("proj-embedding");
-        }
+            assertThat(resolved.getOrganizationId()).isEqualTo("org-embedding");
+            assertThat(resolved.getCustomHeaders()).containsEntry("X-Gateway", "embedding");
 
-        @Test
-        @DisplayName("null arguments are rejected as programming errors")
-        void nullArgumentsRejected() {
-            assertThatIllegalArgumentException()
-                    .isThrownBy(() -> EmbeddingModelConfig.resolveEmbeddingsPath(null));
-            assertThatIllegalArgumentException()
-                    .isThrownBy(() -> EmbeddingModelConfig.resolveHeaders(null, embedding));
+            // 只在连接级配置时回落到连接级。
+            embedding.setOrganizationId(null);
+            embedding.setCustomHeaders(Map.of());
+            ResolvedConnectionProperties fallback =
+                    OpenAiAutoConfigurationUtil.resolveCommonProperties(connection, embedding);
+
+            assertThat(fallback.getOrganizationId()).isEqualTo("org-connection");
+            assertThat(fallback.getCustomHeaders()).containsEntry("X-Gateway", "connection");
         }
     }
 
@@ -214,21 +217,19 @@ class EmbeddingModelConfigTest {
     class ApiClientAssembly {
 
         @Test
-        @DisplayName("carries endpoint, credential and path onto the official client")
+        @DisplayName("carries endpoint, credential and tenancy onto the official client")
         void carriesSettingsOntoClient() {
-            embedding.setEmbeddingsPath("/api/v1/embeddings");
             connection.setOrganizationId("org-hospital");
+            connection.setCustomHeaders(Map.of("X-Gateway", "edge"));
 
-            OpenAiApi api = EmbeddingModelConfig.buildOpenAiApi(connection, embedding,
-                    RestClient.builder(), RetryUtils.DEFAULT_RESPONSE_ERROR_HANDLER);
+            OpenAIClient client = EmbeddingModelConfig.buildOpenAiClient(connection, embedding,
+                    ObservationRegistry.NOOP, null, List.of());
 
-            assertThat(ReflectionTestUtils.getField(api, "baseUrl")).isEqualTo(BASE_URL);
-            assertThat(ReflectionTestUtils.getField(api, "embeddingsPath")).isEqualTo("/api/v1/embeddings");
-            assertThat(((ApiKey) ReflectionTestUtils.getField(api, "apiKey")).getValue()).isEqualTo(API_KEY);
-            @SuppressWarnings("unchecked")
-            MultiValueMap<String, String> headers =
-                    (MultiValueMap<String, String>) ReflectionTestUtils.getField(api, "headers");
-            assertThat(headers.getFirst(EmbeddingModelConfig.ORGANIZATION_HEADER)).isEqualTo("org-hospital");
+            ClientOptions options = clientOptions(client);
+            assertThat(options.baseUrl()).isEqualTo(BASE_URL);
+            assertThat(options.apiKey()).contains(API_KEY);
+            assertThat(options.organization()).contains("org-hospital");
+            assertThat(options.headers().values("X-Gateway")).contains("edge");
         }
 
         @Test
@@ -237,20 +238,19 @@ class EmbeddingModelConfigTest {
             connection.setApiKey(null);
 
             assertThatIllegalStateException()
-                    .isThrownBy(() -> EmbeddingModelConfig.buildOpenAiApi(connection, embedding,
-                            RestClient.builder(), RetryUtils.DEFAULT_RESPONSE_ERROR_HANDLER))
+                    .isThrownBy(() -> EmbeddingModelConfig.buildOpenAiClient(connection, embedding,
+                            ObservationRegistry.NOOP, null, List.of()))
                     .withMessageContaining("api-key");
         }
 
         @Test
-        @DisplayName("null collaborators are rejected as programming errors")
+        @DisplayName("null required collaborators are rejected, an absent customizer list is tolerated")
         void nullCollaboratorsRejected() {
             assertThatIllegalArgumentException()
-                    .isThrownBy(() -> EmbeddingModelConfig.buildOpenAiApi(connection, embedding,
-                            null, RetryUtils.DEFAULT_RESPONSE_ERROR_HANDLER));
-            assertThatIllegalArgumentException()
-                    .isThrownBy(() -> EmbeddingModelConfig.buildOpenAiApi(connection, embedding,
-                            RestClient.builder(), null));
+                    .isThrownBy(() -> EmbeddingModelConfig.buildOpenAiClient(connection, embedding,
+                            null, null, List.of()));
+            assertThat(EmbeddingModelConfig.buildOpenAiClient(connection, embedding,
+                    ObservationRegistry.NOOP, null, null)).isNotNull();
         }
     }
 
@@ -258,30 +258,30 @@ class EmbeddingModelConfigTest {
     @DisplayName("embedding model assembly")
     class EmbeddingModelAssembly {
 
-        private OpenAiApi api;
+        private OpenAIClient client;
 
         @BeforeEach
-        void createApi() {
-            api = EmbeddingModelConfig.buildOpenAiApi(connection, embedding,
-                    RestClient.builder(), RetryUtils.DEFAULT_RESPONSE_ERROR_HANDLER);
+        void createClient() {
+            client = EmbeddingModelConfig.buildOpenAiClient(connection, embedding,
+                    ObservationRegistry.NOOP, null, List.of());
             embedding.getOptions().setModel("text-embedding-3-small");
             embedding.getOptions().setDimensions(1536);
         }
 
         @Test
-        @DisplayName("hands the official options, metadata mode and retry template to the model")
+        @DisplayName("hands the official options, metadata mode and observation registry to the model")
         void handsOfficialSettingsToModel() {
-            RetryTemplate retryTemplate = new RetryTemplate();
             embedding.setMetadataMode(MetadataMode.NONE);
 
-            OpenAiEmbeddingModel model = EmbeddingModelConfig.buildEmbeddingModel(api, embedding,
-                    medProperties, retryTemplate, ObservationRegistry.NOOP);
+            OpenAiEmbeddingModel model = EmbeddingModelConfig.buildEmbeddingModel(client, embedding,
+                    medProperties, ObservationRegistry.NOOP);
 
-            assertThat(ReflectionTestUtils.getField(model, "openAiApi")).isSameAs(api);
-            assertThat(ReflectionTestUtils.getField(model, "retryTemplate")).isSameAs(retryTemplate);
+            assertThat(ReflectionTestUtils.getField(model, "openAiClient")).isSameAs(client);
+            assertThat(ReflectionTestUtils.getField(model, "observationRegistry"))
+                    .isSameAs(ObservationRegistry.NOOP);
             assertThat(ReflectionTestUtils.getField(model, "metadataMode")).isEqualTo(MetadataMode.NONE);
             OpenAiEmbeddingOptions options =
-                    (OpenAiEmbeddingOptions) ReflectionTestUtils.getField(model, "defaultOptions");
+                    (OpenAiEmbeddingOptions) ReflectionTestUtils.getField(model, "options");
             assertThat(options.getModel()).isEqualTo("text-embedding-3-small");
             assertThat(options.getDimensions()).isEqualTo(1536);
         }
@@ -295,8 +295,8 @@ class EmbeddingModelConfigTest {
             // A cleared or absent property must therefore fall back to NONE, not inherit it (D45).
             embedding.setMetadataMode(null);
 
-            OpenAiEmbeddingModel model = EmbeddingModelConfig.buildEmbeddingModel(api, embedding,
-                    medProperties, RetryUtils.DEFAULT_RETRY_TEMPLATE, ObservationRegistry.NOOP);
+            OpenAiEmbeddingModel model = EmbeddingModelConfig.buildEmbeddingModel(client, embedding,
+                    medProperties, ObservationRegistry.NOOP);
 
             assertThat(ReflectionTestUtils.getField(model, "metadataMode"))
                     .isEqualTo(MetadataMode.NONE)
@@ -309,20 +309,23 @@ class EmbeddingModelConfigTest {
             embedding.getOptions().setModel(" ");
 
             assertThatIllegalStateException()
-                    .isThrownBy(() -> EmbeddingModelConfig.buildEmbeddingModel(api, embedding,
-                            medProperties, RetryUtils.DEFAULT_RETRY_TEMPLATE, ObservationRegistry.NOOP))
+                    .isThrownBy(() -> EmbeddingModelConfig.buildEmbeddingModel(client, embedding,
+                            medProperties, ObservationRegistry.NOOP))
                     .withMessageContaining("options.model");
         }
 
         @Test
-        @DisplayName("missing options abort the assembly")
-        void missingOptionsAbort() {
+        @DisplayName("top-level fields still build the options when the nested options object is absent")
+        void topLevelFieldsBuildOptionsWithoutNestedOptions() {
+            // 2.0 起 options 不再是唯一来源：嵌套对象为空时，顶层 model / dimensions 直接构成选项。
             embedding.setOptions(null);
+            embedding.setModel("text-embedding-3-large");
+            embedding.setDimensions(3072);
 
             assertThatIllegalStateException()
-                    .isThrownBy(() -> EmbeddingModelConfig.buildEmbeddingModel(api, embedding,
-                            medProperties, RetryUtils.DEFAULT_RETRY_TEMPLATE, ObservationRegistry.NOOP))
-                    .withMessageContaining("options");
+                    .isThrownBy(() -> EmbeddingModelConfig.buildEmbeddingModel(client, embedding,
+                            medProperties, ObservationRegistry.NOOP))
+                    .withMessageContaining("expected-dimensions");
         }
 
         @Test
@@ -330,10 +333,10 @@ class EmbeddingModelConfigTest {
         void nullCollaboratorsRejected() {
             assertThatIllegalArgumentException()
                     .isThrownBy(() -> EmbeddingModelConfig.buildEmbeddingModel(null, embedding,
-                            medProperties, RetryUtils.DEFAULT_RETRY_TEMPLATE, ObservationRegistry.NOOP));
+                            medProperties, ObservationRegistry.NOOP));
             assertThatIllegalArgumentException()
-                    .isThrownBy(() -> EmbeddingModelConfig.buildEmbeddingModel(api, embedding,
-                            medProperties, null, ObservationRegistry.NOOP));
+                    .isThrownBy(() -> EmbeddingModelConfig.buildEmbeddingModel(client, embedding,
+                            medProperties, null));
         }
     }
 
@@ -352,7 +355,7 @@ class EmbeddingModelConfigTest {
         @Test
         @DisplayName("an unset width leaves the model in charge")
         void unsetWidthIsAccepted() {
-            OpenAiEmbeddingOptions options = new OpenAiEmbeddingOptions();
+            OpenAiEmbeddingOptions options = OpenAiEmbeddingOptions.builder().build();
 
             EmbeddingModelConfig.verifyDimensions(medProperties, options);
         }
@@ -372,7 +375,8 @@ class EmbeddingModelConfigTest {
         @DisplayName("null arguments are rejected as programming errors")
         void nullArgumentsRejected() {
             assertThatIllegalArgumentException()
-                    .isThrownBy(() -> EmbeddingModelConfig.verifyDimensions(null, new OpenAiEmbeddingOptions()));
+                    .isThrownBy(() -> EmbeddingModelConfig.verifyDimensions(
+                            null, OpenAiEmbeddingOptions.builder().build()));
             assertThatIllegalArgumentException()
                     .isThrownBy(() -> EmbeddingModelConfig.verifyDimensions(medProperties, null));
         }
@@ -418,51 +422,52 @@ class EmbeddingModelConfigTest {
     class BeanMethods {
 
         @Test
-        @DisplayName("the api bean reuses the auto-configured rest client builder and error handler")
+        @DisplayName("the api bean reuses the official collaborators and applies every customizer")
         void apiBeanReusesOfficialCollaborators() {
-            RestClient.Builder builder = RestClient.builder();
-            ResponseErrorHandler errorHandler = mock(ResponseErrorHandler.class);
+            AtomicBoolean customized = new AtomicBoolean();
 
-            OpenAiApi api = config.medEmbeddingApi(connection, embedding,
-                    provider(builder), provider(errorHandler));
+            OpenAIClient client = config.medEmbeddingApi(connection, embedding,
+                    provider(ObservationRegistry.NOOP), provider(null),
+                    customizerProvider(builder -> customized.set(true)));
 
-            assertThat(ReflectionTestUtils.getField(api, "responseErrorHandler")).isSameAs(errorHandler);
-            assertThat(ReflectionTestUtils.getField(api, "baseUrl")).isEqualTo(BASE_URL);
+            assertThat(clientOptions(client).baseUrl()).isEqualTo(BASE_URL);
+            assertThat(customized).isTrue();
         }
 
         @Test
         @DisplayName("the api bean falls back to the official defaults when no bean is published")
         void apiBeanFallsBackToDefaults() {
-            OpenAiApi api = config.medEmbeddingApi(connection, embedding, provider(null), provider(null));
+            OpenAIClient client = config.medEmbeddingApi(connection, embedding,
+                    provider(null), provider(null), customizerProvider());
 
-            assertThat(ReflectionTestUtils.getField(api, "responseErrorHandler"))
-                    .isSameAs(RetryUtils.DEFAULT_RESPONSE_ERROR_HANDLER);
+            assertThat(clientOptions(client).baseUrl()).isEqualTo(BASE_URL);
+            assertThat(clientOptions(client).apiKey()).contains(API_KEY);
         }
 
         @Test
-        @DisplayName("the model bean is an OpenAI embedding model wired with the retry template")
+        @DisplayName("the model bean is an OpenAI embedding model wired with the observation registry")
         void modelBeanIsWired() {
-            OpenAiApi api = EmbeddingModelConfig.buildOpenAiApi(connection, embedding,
-                    RestClient.builder(), RetryUtils.DEFAULT_RESPONSE_ERROR_HANDLER);
-            RetryTemplate retryTemplate = new RetryTemplate();
+            OpenAIClient client = EmbeddingModelConfig.buildOpenAiClient(connection, embedding,
+                    ObservationRegistry.NOOP, null, List.of());
 
-            EmbeddingModel model = config.medEmbeddingModel(api, embedding, medProperties,
-                    provider(retryTemplate), provider(ObservationRegistry.NOOP));
+            EmbeddingModel model = config.medEmbeddingModel(client, embedding, medProperties,
+                    provider(ObservationRegistry.NOOP));
 
             assertThat(model).isInstanceOf(OpenAiEmbeddingModel.class);
-            assertThat(ReflectionTestUtils.getField(model, "retryTemplate")).isSameAs(retryTemplate);
+            assertThat(ReflectionTestUtils.getField(model, "observationRegistry"))
+                    .isSameAs(ObservationRegistry.NOOP);
         }
 
         @Test
         @DisplayName("the model bean refuses a width the index cannot store")
         void modelBeanRefusesWidthMismatch() {
-            OpenAiApi api = EmbeddingModelConfig.buildOpenAiApi(connection, embedding,
-                    RestClient.builder(), RetryUtils.DEFAULT_RESPONSE_ERROR_HANDLER);
+            OpenAIClient client = EmbeddingModelConfig.buildOpenAiClient(connection, embedding,
+                    ObservationRegistry.NOOP, null, List.of());
             embedding.getOptions().setDimensions(768);
 
             assertThatIllegalStateException()
-                    .isThrownBy(() -> config.medEmbeddingModel(api, embedding, medProperties,
-                            provider(null), provider(null)))
+                    .isThrownBy(() -> config.medEmbeddingModel(client, embedding, medProperties,
+                            provider(null)))
                     .withMessageContaining("expected-dimensions");
         }
 

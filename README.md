@@ -6,11 +6,11 @@
 [![Docker Publish](https://github.com/xxinjie21/springai-med-qa/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/xxinjie21/springai-med-qa/actions/workflows/docker-publish.yml)
 [![GHCR](https://img.shields.io/badge/ghcr.io-springai--med--qa-blue?logo=docker)](https://github.com/xxinjie21/springai-med-qa/pkgs/container/springai-med-qa)
 [![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk)](https://openjdk.org/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.4.5-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
-[![Spring AI](https://img.shields.io/badge/Spring%20AI-1.0.0-6bd33a?logo=spring)](https://spring.io/projects/spring-ai)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.1-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
+[![Spring AI](https://img.shields.io/badge/Spring%20AI-2.0.1-6bd33a?logo=spring)](https://spring.io/projects/spring-ai)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-基于 **Spring Boot 3 + Spring AI** 的医院生产级 AI 问诊后端服务。
+基于 **Spring Boot 4 + Spring AI** 的医院生产级 AI 问诊后端服务。
 
 [English](./README.en.md) ｜ **简体中文**
 
@@ -60,7 +60,7 @@ flowchart TB
         WEB["患者 / 医生工作台<br/>Swagger UI"]
     end
 
-    subgraph App["springai-med-qa (Spring Boot 3.4.5 / Java 21)"]
+    subgraph App["springai-med-qa (Spring Boot 4.1.1 / Java 21)"]
         FILTER["ApiKeyAuthFilter<br/>X-API-Key 认证"]
         INTERCEPTOR["DeptScopeInterceptor<br/>@RequireDept 科室权限"]
         RATELIMIT["RateLimitAspect<br/>Redisson RRateLimiter"]
@@ -71,7 +71,7 @@ flowchart TB
         RAG["RAG 层<br/>MedDocumentService / MedRetrievalService<br/>MedRagAdvisorFactory"]
     end
 
-    subgraph AI["Spring AI 1.0.0"]
+    subgraph AI["Spring AI 2.0.1"]
         CC["ChatClient + QuestionAnswerAdvisor"]
         EM["EmbeddingModel<br/>OpenAI 兼容"]
         VS["PgVectorStore<br/>pgvector HNSW / COSINE"]
@@ -113,8 +113,8 @@ flowchart TB
 
 | 能力 | 组件 | 说明 |
 |---|---|---|
-| 基础框架 | Spring Boot 3.4.5 | Web / IOC / AOP / 优雅停机 |
-| AI 调用与流式 | Spring AI 1.0.0 | `ChatClient`、SSE 流式、`EmbeddingModel` |
+| 基础框架 | Spring Boot 4.1.1 | Web / IOC / AOP / 优雅停机 |
+| AI 调用与流式 | Spring AI 2.0.1 | `ChatClient`、SSE 流式、`EmbeddingModel` |
 | 向量存储与 RAG | Spring AI `PgVectorStore` + `QuestionAnswerAdvisor` | PostgreSQL + pgvector，HNSW + COSINE 相似度检索，元数据 JSONPath 过滤 |
 | MySQL 分表 | ShardingSphere-JDBC 5.5.2 | 仅自写 `crc32(session_id) % 16` 分片算法插件，路由交给框架 |
 | 分布式锁 / 限流 | Redisson 3.45.1（`RLock` / `RRateLimiter`） | 会话并发锁（看门狗续期）、注解式限流 |
@@ -348,7 +348,7 @@ Stack：窗口 4 条 vs 分表 10 行）守住。单组件测试看不见这个�
 out of the vector」——注释与代码正好相反，又是阶段 8/9 反复出现的那一类偏差，只不过这次偏差落在
 **数据**上。
 
-字节码级核实 Spring AI 1.0.0：`OpenAiEmbeddingModel.embed(Document)` 先把文档交给
+字节码级核实：`OpenAiEmbeddingModel.embed(Document)` 先把文档交给
 `document.getFormattedContent(metadataMode)`，而 `DefaultContentFormatter` 把 `EMBED` 解释为
 「**全部元数据键** 减去 `excludedEmbedMetadataKeys`」。于是 `tenant_id` / `dept_id` / `patient_id`
 三个隔离标签被一并拼进送进 embedding 接口的文本：相似度被标签污染，隔离标签本身也被写进了向量。

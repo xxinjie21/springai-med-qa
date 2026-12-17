@@ -6,11 +6,11 @@
 [![Docker Publish](https://github.com/xxinjie21/springai-med-qa/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/xxinjie21/springai-med-qa/actions/workflows/docker-publish.yml)
 [![GHCR](https://img.shields.io/badge/ghcr.io-springai--med--qa-blue?logo=docker)](https://github.com/xxinjie21/springai-med-qa/pkgs/container/springai-med-qa)
 [![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk)](https://openjdk.org/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.4.5-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
-[![Spring AI](https://img.shields.io/badge/Spring%20AI-1.0.0-6bd33a?logo=spring)](https://spring.io/projects/spring-ai)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.1-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
+[![Spring AI](https://img.shields.io/badge/Spring%20AI-2.0.1-6bd33a?logo=spring)](https://spring.io/projects/spring-ai)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-A hospital-grade AI consultation backend built on **Spring Boot 3 + Spring AI**.
+A hospital-grade AI consultation backend built on **Spring Boot 4 + Spring AI**.
 
 **English** ｜ [简体中文](./README.md)
 
@@ -63,7 +63,7 @@ flowchart TB
         WEB["Patient / clinician workbench<br/>Swagger UI"]
     end
 
-    subgraph App["springai-med-qa (Spring Boot 3.4.5 / Java 21)"]
+    subgraph App["springai-med-qa (Spring Boot 4.1.1 / Java 21)"]
         FILTER["ApiKeyAuthFilter<br/>X-API-Key authentication"]
         INTERCEPTOR["DeptScopeInterceptor<br/>@RequireDept department scope"]
         RATELIMIT["RateLimitAspect<br/>Redisson RRateLimiter"]
@@ -74,7 +74,7 @@ flowchart TB
         RAG["RAG layer<br/>MedDocumentService / MedRetrievalService<br/>MedRagAdvisorFactory"]
     end
 
-    subgraph AI["Spring AI 1.0.0"]
+    subgraph AI["Spring AI 2.0.1"]
         CC["ChatClient + QuestionAnswerAdvisor"]
         EM["EmbeddingModel<br/>OpenAI compatible"]
         VS["PgVectorStore<br/>pgvector HNSW / COSINE"]
@@ -122,8 +122,8 @@ flowchart TB
 
 | Capability | Component | Notes |
 |---|---|---|
-| Base framework | Spring Boot 3.4.5 | Web, IoC, AOP, graceful shutdown |
-| Model calls and streaming | Spring AI 1.0.0 | `ChatClient`, SSE streaming, `EmbeddingModel` |
+| Base framework | Spring Boot 4.1.1 | Web, IoC, AOP, graceful shutdown |
+| Model calls and streaming | Spring AI 2.0.1 | `ChatClient`, SSE streaming, `EmbeddingModel` |
 | Vector store and RAG | Spring AI `PgVectorStore` + `QuestionAnswerAdvisor` | PostgreSQL + pgvector, HNSW with COSINE similarity, metadata JSONPath filtering |
 | MySQL sharding | ShardingSphere-JDBC 5.5.2 | Only the `crc32(session_id) % 16` algorithm plugin is ours; routing belongs to the framework |
 | Distributed lock and rate limiting | Redisson 3.45.1 (`RLock` / `RRateLimiter`) | Session lock with watchdog renewal, annotation-driven rate limiting |
@@ -371,7 +371,7 @@ message itself wins, and an unknown session or a session without a patient refus
 "metadata tags stay out of the vector" — the comment and the code contradicted each other, the same
 deviation phases 8 and 9 keep removing, except this time the deviation was in the **data**.
 
-Verified at bytecode level against Spring AI 1.0.0: `OpenAiEmbeddingModel.embed(Document)` first
+Verified at bytecode level: `OpenAiEmbeddingModel.embed(Document)` first
 hands the document to `document.getFormattedContent(metadataMode)`, and `DefaultContentFormatter`
 reads `EMBED` as "**every** metadata key minus `excludedEmbedMetadataKeys`". So `tenant_id`,
 `dept_id` and `patient_id` were spliced into the text sent to the embedding endpoint: similarity

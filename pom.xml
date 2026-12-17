@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.4.5</version>
+        <version>4.1.1</version>
         <relativePath/>
     </parent>
 
@@ -31,7 +31,7 @@
         <jacoco.min.line>0.90</jacoco.min.line>
         <shardingsphere.version>5.5.2</shardingsphere.version>
         <redisson.version>3.45.1</redisson.version>
-        <spring-ai.version>1.0.0</spring-ai.version>
+        <spring-ai.version>2.0.1</spring-ai.version>
         <hutool.version>5.8.37</hutool.version>
         <!--
             Testcontainers (D30 integration tests): spins up a real MySQL + Redis Stack (and, for the
@@ -112,8 +112,13 @@
             annotation scanning is hand-written. Version managed by the Spring Boot BOM.
         -->
         <dependency>
+            <groupId>org.aspectj</groupId>
+            <artifactId>aspectjweaver</artifactId>
+        </dependency>
+        <!-- Boot 4 把 Redis 自动配置拆成独立模块；RedissonConfig 仍读 spring.data.redis.* 属性 -->
+        <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-aop</artifactId>
+            <artifactId>spring-boot-data-redis</artifactId>
         </dependency>
 
         <dependency>
@@ -166,6 +171,16 @@
         </dependency>
 
         <!--
+            Boot 4 把 Web MVC 测试切片（WebMvcTest / AutoConfigureMockMvc）拆出了
+            spring-boot-test-autoconfigure，需要单独的官方测试模块；版本由父 POM 管理。
+        -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!--
             Required at runtime by ShardingSphere's standalone JDBC metadata repository, and reused
             as an in-memory stand-in for MySQL so sharding routing is verified without middleware.
             Must stay `runtime` (not `test`): narrowing the scope would break ShardingSphere startup.
@@ -180,7 +195,7 @@
         <dependency>
             <groupId>org.mybatis.spring.boot</groupId>
             <artifactId>mybatis-spring-boot-starter</artifactId>
-            <version>3.0.4</version>
+            <version>4.0.0</version>
         </dependency>
 
         <!-- Flyway migrations that create the 16 med_message physical shards (version managed by BOM). -->
@@ -263,7 +278,11 @@
         -->
         <dependency>
             <groupId>org.springframework.ai</groupId>
-            <artifactId>spring-ai-advisors-vector-store</artifactId>
+            <artifactId>spring-ai-vector-store-advisor</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-retry</artifactId>
         </dependency>
 
         <!--

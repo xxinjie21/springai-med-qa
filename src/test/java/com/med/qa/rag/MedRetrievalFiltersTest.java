@@ -351,11 +351,11 @@ class MedRetrievalFiltersTest {
             // 连字符在 JSONPath 字符串字面量里没有特殊含义；转义反而会让比较值与索引里的原始标识符
             // 不一致，静默丢文档。
             assertThat(query)
-                    .contains("$.tenant_id")
+                    .contains("$.\"tenant_id\"")
                     .contains(TENANT_WITH_HYPHEN)
-                    .contains("$.dept_id")
+                    .contains("$.\"dept_id\"")
                     .contains(DEPT_WITH_HYPHEN)
-                    .contains("$.patient_id")
+                    .contains("$.\"patient_id\"")
                     .contains(PATIENT_WITH_HYPHEN)
                     .doesNotContain("\\-");
         }

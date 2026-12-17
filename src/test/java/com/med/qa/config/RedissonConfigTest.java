@@ -5,7 +5,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.redisson.config.Config;
 import org.redisson.config.SingleServerConfig;
-import org.springframework.boot.autoconfigure.data.redis.RedisProperties;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Lazy;
 
@@ -17,8 +17,8 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 
 class RedissonConfigTest {
 
-    private static RedisProperties redisProperties() {
-        RedisProperties properties = new RedisProperties();
+    private static DataRedisProperties redisProperties() {
+        DataRedisProperties properties = new DataRedisProperties();
         properties.setHost("redis.hospital.internal");
         properties.setPort(6380);
         properties.setDatabase(3);
@@ -55,7 +55,7 @@ class RedissonConfigTest {
     @Test
     @DisplayName("credentials are only forwarded when actually configured")
     void forwardsCredentialsWhenPresent() {
-        RedisProperties properties = redisProperties();
+        DataRedisProperties properties = redisProperties();
         properties.setUsername("med-app");
         properties.setPassword("s3cret");
 
@@ -69,7 +69,7 @@ class RedissonConfigTest {
     @Test
     @DisplayName("an empty password stays unset so local dev does not send a bogus AUTH")
     void skipsBlankCredentials() {
-        RedisProperties properties = redisProperties();
+        DataRedisProperties properties = redisProperties();
         properties.setPassword("");
 
         SingleServerConfig server =
@@ -82,7 +82,7 @@ class RedissonConfigTest {
     @Test
     @DisplayName("tls switches the address scheme to rediss://")
     void usesTlsSchemeWhenSslEnabled() {
-        RedisProperties properties = redisProperties();
+        DataRedisProperties properties = redisProperties();
         properties.getSsl().setEnabled(true);
 
         SingleServerConfig server =
@@ -94,7 +94,7 @@ class RedissonConfigTest {
     @Test
     @DisplayName("null or zero timeouts keep the redisson defaults instead of disabling them")
     void keepsDefaultsForMissingTimeouts() {
-        RedisProperties properties = redisProperties();
+        DataRedisProperties properties = redisProperties();
         properties.setTimeout(null);
         properties.setConnectTimeout(Duration.ZERO);
 
@@ -108,7 +108,7 @@ class RedissonConfigTest {
     @Test
     @DisplayName("a blank host is rejected rather than silently pointing at localhost")
     void rejectsBlankHost() {
-        RedisProperties properties = redisProperties();
+        DataRedisProperties properties = redisProperties();
         properties.setHost("  ");
 
         assertThatIllegalArgumentException()
@@ -131,7 +131,7 @@ class RedissonConfigTest {
     @DisplayName("the client bean stays lazy so the context boots without a reachable redis")
     void clientBeanIsLazyAndShutsDown() throws NoSuchMethodException {
         Method beanMethod = RedissonConfig.class
-                .getMethod("redissonClient", RedisProperties.class, MedLockProperties.class);
+                .getMethod("redissonClient", DataRedisProperties.class, MedLockProperties.class);
 
         assertThat(beanMethod.getAnnotation(Lazy.class)).isNotNull();
         Bean bean = beanMethod.getAnnotation(Bean.class);

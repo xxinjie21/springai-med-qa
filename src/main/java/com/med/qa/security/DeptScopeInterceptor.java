@@ -4,6 +4,7 @@ import com.med.qa.common.exception.BizException;
 import com.med.qa.common.exception.ErrorCode;
 import com.med.qa.config.MedSecurityProperties;
 import com.med.qa.security.annotation.RequireDept;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
@@ -83,6 +84,11 @@ public class DeptScopeInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
             throws IOException {
+        // 异步派发（SSE 结束后再次进入）不重复鉴权：首次派发已经判定过，
+        // 且此时响应已提交，再写 403 会抛 IllegalStateException。
+        if (request.getDispatcherType() == DispatcherType.ASYNC) {
+            return true;
+        }
         RequireDept annotation = findAnnotation(handler);
         if (annotation == null) {
             return true;
@@ -101,6 +107,10 @@ public class DeptScopeInterceptor implements HandlerInterceptor {
             log.warn("department scope denied: path={}, requestedDept={}, principalDept={}, reason={}",
                     request.getRequestURI(), requestedDeptId.orElse("<none>"),
                     principal == null ? "<anonymous>" : principal.getDeptId(), ex.getMessage());
+            // 响应已提交时不能再写错误体，只结束本次处理
+            if (response.isCommitted()) {
+                return false;
+            }
             writeForbidden(response, ex.getMessage());
             return false;
         }

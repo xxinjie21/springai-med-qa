@@ -128,7 +128,7 @@ class EmbeddingMetadataContractTest {
         String jsonPath = new PgVectorFilterExpressionConverter().convertExpression(expression);
 
         assertThat(jsonPath)
-                .contains("$.tenant_id", "$.dept_id", "$.patient_id")
+                .contains("$.\"tenant_id\"", "$.\"dept_id\"", "$.\"patient_id\"")
                 .contains("hosp-a", "dept-cardio", "patient-1", MedDocumentScope.SHARED_PATIENT_TAG);
     }
 

@@ -195,7 +195,7 @@ class MedSpringAiChatMemoryRepositoryTest {
     @DisplayName("role is inferred from the Spring AI message type when no stored code is present")
     void saveAllInfersRoleFromMessageType() {
         repository.saveAll(CONVERSATION_ID, List.of(
-                new AssistantMessage("a", Map.of()),
+                AssistantMessage.builder().content("a").properties(Map.of()).build(),
                 SystemMessage.builder().text("s").build()));
 
         ArgumentCaptor<List<ChatMessageDO>> captor = ArgumentCaptor.forClass(List.class);

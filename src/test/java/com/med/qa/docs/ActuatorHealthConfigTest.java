@@ -49,7 +49,7 @@ class ActuatorHealthConfigTest {
     @DisplayName("the health endpoint infrastructure is really on the test classpath")
     void healthEndpointIsOnClasspath() {
         assertThatNoException().isThrownBy(
-                () -> Class.forName("org.springframework.boot.actuate.health.HealthEndpoint"));
+                () -> Class.forName("org.springframework.boot.health.actuate.endpoint.HealthEndpoint"));
     }
 
     @Test

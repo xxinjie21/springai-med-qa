@@ -112,7 +112,7 @@ class GlobalExceptionHandlerTest {
     @DisplayName("NoResourceFoundException: maps to NOT_FOUND with the request path")
     void handleNoResourceFound() {
         ApiResult<Void> result = handler.handleNoResourceFound(
-                new NoResourceFoundException(HttpMethod.GET, "api/v1/unknown"));
+                new NoResourceFoundException(HttpMethod.GET, "No static resource", "api/v1/unknown"));
 
         assertThat(result.getCode()).isEqualTo(ErrorCode.NOT_FOUND.getCode());
         assertThat(result.getMessage()).contains("api/v1/unknown");

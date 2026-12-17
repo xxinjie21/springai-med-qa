@@ -1,6 +1,6 @@
 package com.med.qa.alert;
 
-import org.springframework.boot.actuate.health.Status;
+import org.springframework.boot.health.contributor.Status;
 
 /**
  * Severity of a medical alert, ordered from least to most urgent.
