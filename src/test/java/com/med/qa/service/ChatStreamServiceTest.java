@@ -5,6 +5,7 @@ import com.med.qa.common.exception.ErrorCode;
 import com.med.qa.controller.dto.ChatStreamRequest;
 import com.med.qa.domain.entity.ChatSessionDO;
 import com.med.qa.domain.enums.SessionStatus;
+import com.med.qa.metrics.MedChatModelMetrics;
 import com.med.qa.rag.MedDocumentScope;
 import com.med.qa.rag.MedRagAdvisorFactory;
 import com.med.qa.rag.MedRetrievalQuery;
@@ -13,6 +14,7 @@ import com.med.qa.security.MedPrincipal;
 import com.med.qa.security.MedRole;
 import com.med.qa.security.PatientAccessGuard;
 import com.med.qa.security.RequestIdentityGuard;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -20,6 +22,11 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.metadata.ChatResponseMetadata;
+import org.springframework.ai.chat.metadata.DefaultUsage;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.document.Document;
 import org.springframework.beans.factory.ObjectProvider;
 import reactor.core.publisher.Flux;
@@ -77,6 +84,8 @@ class ChatStreamServiceTest {
 
     private MedChatSessionService sessionService;
 
+    private SimpleMeterRegistry meterRegistry;
+
     private ChatStreamService service;
 
     @BeforeEach
@@ -89,8 +98,23 @@ class ChatStreamServiceTest {
         ragAdvisorFactory = mock(MedRagAdvisorFactory.class);
         ragAdvisor = mock(Advisor.class);
         sessionService = mock(MedChatSessionService.class);
+        meterRegistry = new SimpleMeterRegistry();
         service = new ChatStreamService(builderProvider, ragAdvisorFactory,
-                new RequestIdentityGuard(), new PatientAccessGuard(), sessionService);
+                new RequestIdentityGuard(), new PatientAccessGuard(), sessionService,
+                new MedChatModelMetrics(meterRegistry));
+    }
+
+    /** 一块带文本的模型响应，没有 usage。 */
+    private static ChatResponse chunk(String text) {
+        return new ChatResponse(List.of(new Generation(new AssistantMessage(text))));
+    }
+
+    /** 一块带文本和 usage 的模型响应。 */
+    private static ChatResponse chunk(String text, int promptTokens, int completionTokens) {
+        return new ChatResponse(List.of(new Generation(new AssistantMessage(text))),
+                ChatResponseMetadata.builder()
+                        .usage(new DefaultUsage(promptTokens, completionTokens))
+                        .build());
     }
 
     private static MedPrincipal staff() {
@@ -126,7 +150,7 @@ class ChatStreamServiceTest {
         when(requestSpec.advisors(any(Consumer.class))).thenReturn(requestSpec);
         when(requestSpec.advisors(any(Advisor.class))).thenReturn(requestSpec);
         when(requestSpec.stream()).thenReturn(streamSpec);
-        when(streamSpec.content()).thenReturn(Flux.just("Hello", " world"));
+        when(streamSpec.chatResponse()).thenReturn(Flux.just(chunk("Hello"), chunk(" world")));
         when(ragAdvisorFactory.createAdvisor(any(MedRetrievalQuery.class), any())).thenReturn(ragAdvisor);
     }
 
@@ -160,9 +184,56 @@ class ChatStreamServiceTest {
             assertThat(flux.collectList().block())
                     .containsExactly(new ChatStreamEvent.Answer("Hello"), new ChatStreamEvent.Answer(" world"));
             verify(chatClient).prompt();
-            verify(streamSpec).content();
+            verify(streamSpec).chatResponse();
             verify(ragAdvisorFactory).createAdvisor(any(MedRetrievalQuery.class), any());
             verify(requestSpec).advisors(ragAdvisor);
+        }
+
+        @Test
+        @DisplayName("records the turn's latency and token usage, and drops usage-only trailing chunks")
+        void recordsLatencyAndUsage() {
+            stubHappyChain();
+            when(streamSpec.chatResponse()).thenReturn(Flux.just(
+                    chunk("Hello", 10, 4),
+                    new ChatResponse(List.of(), ChatResponseMetadata.builder()
+                            .usage(new DefaultUsage(0, 0)).build())));
+            ChatStreamRequest request =
+                    new ChatStreamRequest(TENANT, DEPT, SESSION, "pat-77", "what dose", true, null);
+
+            List<ChatStreamEvent> events = service.streamConsultation(request, staff())
+                    .collectList().block();
+
+            assertThat(events).containsExactly(new ChatStreamEvent.Answer("Hello"));
+            var timer = meterRegistry.find(MedChatModelMetrics.LATENCY_TIMER)
+                    .tag(MedChatModelMetrics.MODE_TAG, MedChatModelMetrics.MODE_STREAM)
+                    .tag(MedChatModelMetrics.OUTCOME_TAG, MedChatModelMetrics.OUTCOME_SUCCESS)
+                    .timer();
+            assertThat(timer).isNotNull();
+            assertThat(timer.count()).isEqualTo(1);
+            assertThat(meterRegistry.find(MedChatModelMetrics.TOKENS_COUNTER)
+                    .tag(MedChatModelMetrics.TOKEN_TYPE_TAG, MedChatModelMetrics.TOKEN_PROMPT)
+                    .counter().count()).isEqualTo(10d);
+            assertThat(meterRegistry.find(MedChatModelMetrics.TOKENS_COUNTER)
+                    .tag(MedChatModelMetrics.TOKEN_TYPE_TAG, MedChatModelMetrics.TOKEN_COMPLETION)
+                    .counter().count()).isEqualTo(4d);
+        }
+
+        @Test
+        @DisplayName("malformed chunks are skipped instead of breaking the answer stream")
+        void malformedChunksAreSkipped() {
+            stubHappyChain();
+            when(streamSpec.chatResponse()).thenReturn(Flux.just(
+                    new ChatResponse(List.of()),
+                    new ChatResponse(List.of(new Generation((AssistantMessage) null))),
+                    new ChatResponse(List.of(new Generation(new AssistantMessage(null)))),
+                    chunk("ok")));
+            ChatStreamRequest request =
+                    new ChatStreamRequest(TENANT, DEPT, SESSION, "pat-77", "hi", true, null);
+
+            List<ChatStreamEvent> events = service.streamConsultation(request, staff())
+                    .collectList().block();
+
+            assertThat(events).containsExactly(new ChatStreamEvent.Answer("ok"));
         }
 
         @Test
@@ -272,7 +343,7 @@ class ChatStreamServiceTest {
         void omitsSourcesWhenRetrievalFails() {
             stubHappyChain();
             reportDocuments(List.of(guideline));
-            when(streamSpec.content()).thenReturn(Flux.error(new IllegalStateException("vector store unavailable")));
+            when(streamSpec.chatResponse()).thenReturn(Flux.error(new IllegalStateException("vector store unavailable")));
 
             List<ChatStreamEvent> events = service.streamConsultation(request(), staff())
                     .onErrorResume(error -> Flux.empty())
@@ -454,7 +525,7 @@ class ChatStreamServiceTest {
             when(requestSpec.advisors(any(Consumer.class))).thenReturn(requestSpec);
             when(requestSpec.advisors(any(Advisor.class))).thenReturn(requestSpec);
             when(requestSpec.stream()).thenReturn(streamSpec);
-            when(streamSpec.content()).thenReturn(Flux.just("x"));
+            when(streamSpec.chatResponse()).thenReturn(Flux.just(chunk("x")));
             when(ragAdvisorFactory.createAdvisor(any(MedRetrievalQuery.class), any()))
                     .thenThrow(new IllegalArgumentException("department scope cannot exclude shared"));
 

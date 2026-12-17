@@ -38,6 +38,7 @@ A hospital-grade AI consultation backend built on **Spring Boot 4 + Spring AI**.
 - [Quick start](#quick-start)
 - [Testing and coverage](#testing-and-coverage)
 - [Alerting](#alerting)
+- [Metrics](#metrics)
 - [CI/CD](#cicd)
 - [Deployment](#deployment)
 - [Roadmap progress](#roadmap-progress)
@@ -1490,6 +1491,33 @@ Custom meters: `med_qa_alert_total{severity,code,component}` (counter) and
 > unreachable: the service keeps answering 200 while the failure stays completely silent.
 > `ApplicationProfileContractTest` guards the contract by overlaying the files in profile precedence
 > and binding the value that would really take effect.
+
+---
+
+## Metrics
+
+`/actuator/prometheus` exposes the Micrometer meters; the common `application` tag is added by `application.yml`. Beyond Boot's HTTP / JVM / connection-pool meters, LLM calls are recorded by `MedChatModelMetrics`:
+
+| Meter (Prometheus name) | Type | Tags | Meaning |
+|---|---|---|---|
+| `med_qa_llm_request_duration_seconds` | timer (histogram) | `mode=stream`, `outcome=success\|error\|cancelled` | Time from subscription to the terminal signal of one streaming call, including RAG retrieval and generation |
+| `med_qa_llm_tokens_total` | counter | `mode`, `type=prompt\|completion\|total` | Tokens accumulated from the response usage |
+| `med_qa_llm_usage_missing_total` | counter | `mode` | Streams that reported no usable usage at all |
+
+The only label dimensions are the call shape, the outcome and the token type - question text, session ID, patient and tenant never become tags. A cancellation (client disconnect) is recorded as `outcome=cancelled` rather than folded into the error rate.
+
+P95 / P99 come from the histogram (`management.metrics.distribution.percentiles-histogram` is enabled for this timer):
+
+```promql
+# P95
+histogram_quantile(0.95, sum by (le) (rate(med_qa_llm_request_duration_seconds_bucket[5m])))
+# P99
+histogram_quantile(0.99, sum by (le) (rate(med_qa_llm_request_duration_seconds_bucket[5m])))
+# Split by outcome
+histogram_quantile(0.95, sum by (le, outcome) (rate(med_qa_llm_request_duration_seconds_bucket[5m])))
+```
+
+A steadily growing `med_qa_llm_usage_missing_total` means the provider does not return usage (for example an OpenAI-compatible endpoint without streaming usage): the token meters are then low, not wrong, and the provider's streaming options are what to check.
 
 ---
 

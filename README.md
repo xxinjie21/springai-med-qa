@@ -35,6 +35,7 @@
 - [环境变量](#环境变量)
 - [快速开始](#快速开始)
 - [测试与覆盖率](#测试与覆盖率)
+- [指标](#指标)
 - [CI/CD](#cicd)
 - [部署](#部署)
 - [迭代进度](#迭代进度)
@@ -1145,6 +1146,33 @@ D39 把这件事变成 CI 里会失败的断言：一份**冻结的金标问题�
 `MedRetrievalBaselineIntegrationTest` 另外守住「金标集与语料不漂移」：用生产的 `MedRetrievalFilters.matches` 逐条校验期望文档确实落在该用例的作用域内、禁止文档确实落在作用域外。ID 写错或作用域写反会在这里直接失败，而不是伪装成一次「检索质量暴跌」。
 
 跑法：`.\mvnw.cmd "-Dtest=MedRetrievalBaselineIntegrationTest" test`（需要 Docker；CI 的 `integration` job 已经会跑到它）。
+
+---
+
+## 指标
+
+`/actuator/prometheus` 暴露 Micrometer 计量，公共标签 `application` 由 `application.yml` 统一附加。除 Boot 自带的 HTTP / JVM / 连接池指标外，LLM 调用由 `MedChatModelMetrics` 记录：
+
+| 指标（Prometheus 名） | 类型 | 标签 | 含义 |
+|---|---|---|---|
+| `med_qa_llm_request_duration_seconds` | timer（直方图） | `mode=stream`、`outcome=success\|error\|cancelled` | 一次流式调用从订阅到终止信号的耗时，含 RAG 检索与生成 |
+| `med_qa_llm_tokens_total` | counter | `mode`、`type=prompt\|completion\|total` | 从响应 usage 累计的 token 数 |
+| `med_qa_llm_usage_missing_total` | counter | `mode` | 整个流没有给出可用 usage 的次数 |
+
+标签只有调用形态、结局和 token 类型三个枚举维度，问题文本、会话 ID、患者或租户都不会进入标签。取消（客户端断开）单独记为 `outcome=cancelled`，不混进错误率。
+
+P95 / P99 由直方图计算（`management.metrics.distribution.percentiles-histogram` 已为这个 timer 打开）：
+
+```promql
+# P95
+histogram_quantile(0.95, sum by (le) (rate(med_qa_llm_request_duration_seconds_bucket[5m])))
+# P99
+histogram_quantile(0.99, sum by (le) (rate(med_qa_llm_request_duration_seconds_bucket[5m])))
+# 按结局拆分
+histogram_quantile(0.95, sum by (le, outcome) (rate(med_qa_llm_request_duration_seconds_bucket[5m])))
+```
+
+`med_qa_llm_usage_missing_total` 持续增长说明模型端没有回传 usage（例如 OpenAI 兼容接口未开启流式 usage），此时 token 指标只会偏低而不是报错，需要检查 provider 的流式选项。
 
 ---
 

@@ -4,6 +4,7 @@ import com.med.qa.common.exception.BizException;
 import com.med.qa.common.exception.ErrorCode;
 import com.med.qa.controller.dto.ChatStreamRequest;
 import com.med.qa.memory.SessionCoordinate;
+import com.med.qa.metrics.MedChatModelMetrics;
 import com.med.qa.rag.MedDocumentScope;
 import com.med.qa.rag.MedRagAdvisorFactory;
 import com.med.qa.rag.MedRetrievalQuery;
@@ -17,11 +18,14 @@ import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.document.Document;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import reactor.core.publisher.Flux;
 
 import java.util.List;
@@ -89,6 +93,8 @@ public class ChatStreamService {
 
     private final MedChatSessionService sessionService;
 
+    private final MedChatModelMetrics modelMetrics;
+
     /**
      * Creates the streaming orchestration service.
      *
@@ -99,18 +105,21 @@ public class ChatStreamService {
      * @param accessGuard       scope-level ownership guard, must not be {@code null}
      * @param sessionService    session lifecycle service, consulted for the writability check, must not be
      *                          {@code null}
+     * @param modelMetrics      recorder of the turn's latency and token usage, must not be {@code null}
      * @throws NullPointerException if an argument is {@code null}
      */
     public ChatStreamService(ObjectProvider<ChatClient.Builder> chatClientBuilder,
                              MedRagAdvisorFactory ragAdvisorFactory,
                              RequestIdentityGuard identityGuard,
                              PatientAccessGuard accessGuard,
-                             MedChatSessionService sessionService) {
+                             MedChatSessionService sessionService,
+                             MedChatModelMetrics modelMetrics) {
         this.chatClientBuilder = Objects.requireNonNull(chatClientBuilder, "chatClientBuilder must not be null");
         this.ragAdvisorFactory = Objects.requireNonNull(ragAdvisorFactory, "ragAdvisorFactory must not be null");
         this.identityGuard = Objects.requireNonNull(identityGuard, "identityGuard must not be null");
         this.accessGuard = Objects.requireNonNull(accessGuard, "accessGuard must not be null");
         this.sessionService = Objects.requireNonNull(sessionService, "sessionService must not be null");
+        this.modelMetrics = Objects.requireNonNull(modelMetrics, "modelMetrics must not be null");
     }
 
     /**
@@ -162,13 +171,17 @@ public class ChatStreamService {
         AtomicReference<List<Document>> retrieved = new AtomicReference<>(List.of());
         Advisor ragAdvisor = ragAdvisorFactory.createAdvisor(query, retrieved::set);
         log.debug("streaming consultation for session {}", coordinate.toConversationId());
-        Flux<String> content = chatClient.prompt()
+        Flux<ChatResponse> responses = chatClient.prompt()
                 .user(request.message())
                 .advisors(advisorSpec ->
                         advisorSpec.param(ChatMemory.CONVERSATION_ID, coordinate.toConversationId()))
                 .advisors(ragAdvisor)
                 .stream()
-                .content();
+                .chatResponse();
+        // 指标包在内容映射之前：usage 只出现在响应块里，且计时必须覆盖包括检索在内的整轮订阅。
+        Flux<String> content = modelMetrics.recordStream(responses)
+                .map(ChatStreamService::contentOf)
+                .filter(StringUtils::hasText);
         // switchOnFirst runs after the advisor chain's before-phase and before the first chunk, which
         // is exactly when the retrieved documents are known: prepend the Sources event once, then
         // let every chunk through as an Answer. An error signal gets no Sources event.
@@ -182,6 +195,23 @@ public class ChatStreamService {
                     ? answers
                     : Flux.concat(Flux.just(new ChatStreamEvent.Sources(sources)), answers);
         });
+    }
+
+    /**
+     * 取出一个响应块里的文本。
+     *
+     * <p>流式响应的最后一个块可能只带 usage 而没有生成结果，所以结果缺失时返回空串，由调用方的
+     * 空文本过滤丢掉它。</p>
+     *
+     * @param response 单个响应块，不能为 {@code null}
+     * @return 文本，缺失时为 {@code ""}
+     */
+    private static String contentOf(ChatResponse response) {
+        Generation result = response.getResult();
+        if (result == null || result.getOutput() == null || result.getOutput().getText() == null) {
+            return "";
+        }
+        return result.getOutput().getText();
     }
 
     /**

@@ -506,6 +506,11 @@ management:
       # histogram_quantile, which is only computable from _bucket series.
       percentiles-histogram:
         http.server.requests: true
+        # LLM 调用的耗时同样需要直方图，P95/P99 才能从 _bucket 序列算出来。
+        med_qa_llm_request_duration: true
+      # 一次完整的流式问诊可以持续几分钟；默认上界会把长尾全部堆进 +Inf，分位数失去意义。
+      maximum-expected-value:
+        med_qa_llm_request_duration: 5m
 
 logging:
   level:
