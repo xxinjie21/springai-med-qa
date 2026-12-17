@@ -4,8 +4,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.document.Document;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -13,9 +16,13 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 /**
  * {@link MedLexicalFusion} 的单元测试。
  *
- * <p>钉住三件事：中文用字符二元组匹配、没有命中时不得改变原序、关闭时完全无行为。</p>
+ * <p>钉住四件事：关键词通道能把字面命中的文档提到前面、空结果或通道故障时保持稠密原序、
+ * 两路重复的文档只出现一次、关闭时完全无行为。</p>
  */
 class MedLexicalFusionTest {
+
+    private static final MedRetrievalQuery QUERY =
+            MedRetrievalQuery.of("高血压", MedDocumentScope.ofPatient("hosp1", "cardio", "p9001"));
 
     private static MedHybridProperties enabled() {
         MedHybridProperties properties = new MedHybridProperties();
@@ -27,86 +34,132 @@ class MedLexicalFusionTest {
         return Document.builder().id(id).text(text).build();
     }
 
-    @Test
-    @DisplayName("中文按字符二元组匹配：高血压文档排到糖尿病之前")
-    void cjkBigramMatchPromotesRelevantDocument() {
-        MedLexicalFusion fusion = new MedLexicalFusion(enabled());
+    private static MedKeywordSearch channel(List<Document> results) {
+        return (query, topK) -> results;
+    }
 
-        List<Document> fused = fusion.fuse("高血压",
+    @Test
+    @DisplayName("关键词通道命中后：两路都靠前的文档排第一")
+    void keywordChannelPromotesMatch() {
+        MedLexicalFusion fusion = new MedLexicalFusion(enabled(), channel(List.of(doc("d1", "高血压患者"))));
+
+        List<Document> fused = fusion.fuse(QUERY,
                 List.of(doc("d2", "糖尿病患者"), doc("d1", "高血压患者")), 2);
 
         assertThat(fused).extracting(Document::getId).containsExactly("d1", "d2");
     }
 
     @Test
-    @DisplayName("英文按词匹配且大小写不敏感")
-    void latinWordsAreCaseInsensitive() {
-        MedLexicalFusion fusion = new MedLexicalFusion(enabled());
+    @DisplayName("关键词通道为空：保持稠密检索原序")
+    void emptyKeywordResultKeepsDenseOrder() {
+        MedLexicalFusion fusion = new MedLexicalFusion(enabled(), channel(List.of()));
 
-        List<Document> fused = fusion.fuse("chest pain",
-                List.of(doc("a", "headache"), doc("b", "CHEST PAIN")), 2);
+        List<Document> fused = fusion.fuse(QUERY,
+                List.of(doc("d2", "糖尿病患者"), doc("d1", "高血压患者")), 2);
 
-        assertThat(fused).extracting(Document::getId).containsExactly("b", "a");
+        assertThat(fused).extracting(Document::getId).containsExactly("d2", "d1");
     }
 
     @Test
-    @DisplayName("没有词法命中时保持稠密检索原序")
-    void noLexicalMatchKeepsDenseOrder() {
-        MedLexicalFusion fusion = new MedLexicalFusion(enabled());
+    @DisplayName("关键词通道抛异常：退回稠密结果，不让检索失败")
+    void failingKeywordChannelFallsBack() {
+        MedKeywordSearch failing = (query, topK) -> {
+            throw new IllegalStateException("postgres is down");
+        };
+        MedLexicalFusion fusion = new MedLexicalFusion(enabled(), failing);
 
-        List<Document> fused = fusion.fuse("完全无关的问题",
-                List.of(doc("a", "abc"), doc("b", "def")), 2);
+        List<Document> fused = fusion.fuse(QUERY,
+                List.of(doc("d2", "糖尿病患者"), doc("d1", "高血压患者")), 2);
 
-        assertThat(fused).extracting(Document::getId).containsExactly("a", "b");
+        assertThat(fused).extracting(Document::getId).containsExactly("d2", "d1");
     }
 
     @Test
-    @DisplayName("关闭时原样返回，不做任何重排")
-    void disabledReturnsInputUnchanged() {
-        MedLexicalFusion fusion = new MedLexicalFusion(new MedHybridProperties());
-        List<Document> dense = List.of(doc("d2", "糖尿病患者"), doc("d1", "高血压患者"));
+    @DisplayName("关键词通道返回 null：按空结果处理")
+    void nullKeywordResultKeepsDenseOrder() {
+        MedLexicalFusion fusion = new MedLexicalFusion(enabled(), channel(null));
 
-        assertThat(fusion.fuse("高血压", dense, 2))
-                .extracting(Document::getId).containsExactly("d2", "d1");
+        List<Document> fused = fusion.fuse(QUERY, List.of(doc("d2", "糖尿病"), doc("d1", "高血压")), 2);
+
+        assertThat(fused).extracting(Document::getId).containsExactly("d2", "d1");
     }
 
     @Test
-    @DisplayName("少于两条候选时没有可比较的排序")
-    void singleCandidateUnchanged() {
-        MedLexicalFusion fusion = new MedLexicalFusion(enabled());
+    @DisplayName("同一文档在两路都出现时只保留一次")
+    void duplicateAcrossChannelsIsDeduplicated() {
+        MedLexicalFusion fusion = new MedLexicalFusion(enabled(),
+                channel(List.of(doc("d1", "高血压"), doc("d3", "高血压随访"))));
 
-        assertThat(fusion.fuse("高血压", List.of(doc("d1", "高血压")), 5))
-                .extracting(Document::getId).containsExactly("d1");
+        List<Document> fused = fusion.fuse(QUERY, List.of(doc("d1", "高血压")), 5);
+
+        assertThat(fused).extracting(Document::getId).containsExactly("d1", "d3");
     }
 
     @Test
     @DisplayName("融合之后再按 topK 截断")
     void truncatesToTopK() {
-        MedLexicalFusion fusion = new MedLexicalFusion(enabled());
+        MedLexicalFusion fusion = new MedLexicalFusion(enabled(),
+                channel(List.of(doc("b", "高血压"), doc("a", "无关"))));
 
-        List<Document> fused = fusion.fuse("高血压",
-                List.of(doc("a", "无关"), doc("b", "高血压"), doc("c", "高血压病史")), 1);
+        List<Document> fused = fusion.fuse(QUERY, List.of(doc("c", "无关")), 1);
 
         assertThat(fused).hasSize(1);
         assertThat(fused.get(0).getId()).isEqualTo("b");
     }
 
     @Test
+    @DisplayName("关闭时原样返回，且完全不调用关键词通道")
+    void disabledReturnsInputUnchanged() {
+        AtomicInteger calls = new AtomicInteger();
+        MedKeywordSearch counting = (query, topK) -> {
+            calls.incrementAndGet();
+            return List.of(doc("d1", "高血压"));
+        };
+        MedHybridProperties disabled = new MedHybridProperties();
+        disabled.setEnabled(false);
+        MedLexicalFusion fusion = new MedLexicalFusion(disabled, counting);
+        List<Document> dense = List.of(doc("d2", "糖尿病患者"), doc("d1", "高血压患者"));
+
+        List<Document> fused = fusion.fuse(QUERY, dense, 2);
+
+        assertThat(fused).containsExactlyElementsOf(dense);
+        assertThat(calls).hasValue(0);
+    }
+
+    @Test
+    @DisplayName("关键词通道收到的是同一个 query 与解析后的 topK")
+    void keywordChannelReceivesTheQueryAndTopK() {
+        AtomicReference<MedRetrievalQuery> seenQuery = new AtomicReference<>();
+        AtomicInteger seenTopK = new AtomicInteger();
+        MedKeywordSearch capturing = (query, topK) -> {
+            seenQuery.set(query);
+            seenTopK.set(topK);
+            return List.of(doc("d1", "高血压"));
+        };
+        MedLexicalFusion fusion = new MedLexicalFusion(enabled(), capturing);
+
+        fusion.fuse(QUERY, List.of(doc("d2", "糖尿病")), 7);
+
+        assertThat(seenQuery).hasValue(QUERY);
+        assertThat(seenTopK).hasValue(7);
+    }
+
+    @Test
     @DisplayName("边界：null 参数、null 文档、非法 topK 一律拒绝")
     void invalidArgumentsAreRefused() {
-        MedLexicalFusion fusion = new MedLexicalFusion(enabled());
+        MedLexicalFusion fusion = new MedLexicalFusion(enabled(), channel(List.of()));
 
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> fusion.fuse(null, List.of(doc("a", "x")), 1))
                 .withMessageContaining("query");
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> fusion.fuse("q", null, 1))
+                .isThrownBy(() -> fusion.fuse(QUERY, null, 1))
                 .withMessageContaining("denseCandidates");
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> fusion.fuse("q", Arrays.asList(doc("a", "x"), null), 1))
+                .isThrownBy(() -> fusion.fuse(QUERY, new ArrayList<>(Arrays.asList(doc("a", "x"), null)), 1))
                 .withMessageContaining("document");
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> fusion.fuse("q", List.of(doc("a", "x")), 0))
+                .isThrownBy(() -> fusion.fuse(QUERY, List.of(doc("a", "x")), 0))
                 .withMessageContaining("topK");
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new MedLexicalFusion(null))

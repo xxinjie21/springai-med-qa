@@ -105,6 +105,13 @@ med:
   cache:
     ttl: ${MED_CACHE_TTL:30m}
     max-messages: ${MED_CACHE_MAX_MESSAGES:200}
+  # 混合检索开关：稠密向量通道 + 关键词通道，用 RRF 融合。默认开启；关键词通道不可用
+  # （数据库连不上、无词法命中）时自动退回纯向量结果，不会让一次问诊失败。
+  # rrf-k 是 RRF 的平滑常数，越大越平缓，常用 60。
+  retrieval:
+    hybrid:
+      enabled: ${MED_RETRIEVAL_HYBRID_ENABLED:true}
+      rrf-k: ${MED_RETRIEVAL_HYBRID_RRF_K:60}
   # Spring AI short-term memory window (MessageWindowChatMemory): how many of the most recent messages
   # are handed to the model. It bounds the prompt only. The durable transcript (Redis window + sharded
   # MySQL) is never trimmed to this value - a turn that scrolls out of the window stays stored (D44).
@@ -389,12 +396,6 @@ med:
       max-top-k: ${MED_RAG_MAX_TOP_K:50}
       similarity-threshold: ${MED_RAG_SIMILARITY_THRESHOLD:0.0}
       max-query-length: ${MED_RAG_MAX_QUERY_LENGTH:1000}
-    # Hybrid retrieval (dense recall + lexical re-rank fused by RRF). Off by default so the
-    # behaviour stays identical to pure vector search until the evaluation baseline proves a gain;
-    # the fusion never drops the dense candidates when it is off or when nothing matches lexically.
-    hybrid:
-      enabled: ${MED_RAG_HYBRID_ENABLED:false}
-      k: ${MED_RAG_HYBRID_K:60}
     # Embedding stage. The endpoint itself is configured through the official spring.ai.openai.*
     # block above; these two knobs are the ones the official properties cannot express: the width
     # the vector column is built with (cross-checked against the requested dimensions at wiring

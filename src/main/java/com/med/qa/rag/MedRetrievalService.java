@@ -23,8 +23,10 @@ import java.util.List;
  * similarity threshold and the isolation {@link Filter.Expression} produced by
  * {@link MedRetrievalFilters} — hand it to the official {@link VectorStore}, and translate the
  * failures. Embedding of the query, cosine scoring, Top-K selection and the translation of the
- * filter expression into a native RediSearch query all happen inside the store; this class contains
- * no vector math, no ranking and no text analysis.</p>
+ * filter expression into a SQL predicate all happen inside the store; this class contains no
+ * vector math and no text analysis. When a {@link MedLexicalFusion} is wired in, the dense result
+ * may additionally be fused with the keyword channel (RRF) before it is returned, but the vector
+ * ranking itself is never re-derived here.</p>
  *
  * <h2>Hard constraint: no content analysis</h2>
  * <p>The query text is passed through verbatim and is never logged. Which documents a caller may
@@ -59,19 +61,19 @@ public class MedRetrievalService {
 
     private final MedRetrievalProperties properties;
 
-    /** 可选的词法融合；为 {@code null} 时行为与纯向量检索完全一致，便于测试与回退。 */
+    /** 可选的混合检索融合层；为 {@code null} 时行为与纯向量检索完全一致，便于测试与回退。 */
     @Nullable
     private final MedLexicalFusion lexicalFusion;
 
     /**
      * Creates the service used by the application context.
      *
-     * <p>The vector store is injected {@link Lazy}: it opens a Redis connection and creates the
-     * search index on first use, which must not happen during context refresh.</p>
+     * <p>The vector store is injected {@link Lazy}: it opens the PostgreSQL connection and creates
+     * the vector table on first use, which must not happen during context refresh.</p>
      *
-     * @param vectorStore   official vector store, must not be {@code null}
-     * @param properties    retrieval guard rails, must not be {@code null}
-     * @param lexicalFusion optional lexical fusion applied after the search; {@code null} disables it
+     * @param vectorStore    official vector store, must not be {@code null}
+     * @param properties     retrieval guard rails, must not be {@code null}
+     * @param lexicalFusion  optional hybrid fusion applied after the search; {@code null} disables it
      * @throws IllegalArgumentException if a required argument is {@code null}
      * @throws IllegalStateException    if the configured default Top-K exceeds the configured
      *                                  maximum, which would make every default query illegal
@@ -151,10 +153,11 @@ public class MedRetrievalService {
             log.warn("vector store returned no result object for scope {}", query.getScope());
             return List.of();
         }
-        enforceScope(documents, query);
         List<Document> ranked = lexicalFusion == null
                 ? documents
-                : lexicalFusion.fuse(query.getText(), documents, request.getTopK());
+                : lexicalFusion.fuse(query, documents, request.getTopK());
+        // 融合后的列表是最终证据：任何一路召回夹带的越权文档都在这里 fail closed。
+        enforceScope(ranked, query);
         log.debug("retrieved {} document(s) for scope {} (topK={})",
                 ranked.size(), query.getScope(), request.getTopK());
         return ranked;
