@@ -50,6 +50,12 @@ import java.util.Set;
  * question is patient data the moment it is written down; the case name is what identifies a case
  * in a report.</p>
  *
+ * <h2>Provenance is part of the case</h2>
+ * <p>{@link #source()} 记录用例的出处：它由哪篇文档的标题、小节、关键词或同义改写而来，或者是哪一类
+ * 手写用例。它只描述标注是怎么构造的，不参与检索，也永远不携带患者信息；为 {@code null} 表示用例由
+ * 代码直接构造（测试夹具），而不是从标注文件读入。有了它，扩容后的黄金集才能在评审时回答
+ * 「这条用例凭什么存在」。</p>
+ *
  * <p>Instances are immutable and safe to share.</p>
  */
 public record MedRetrievalBaselineCase(
@@ -61,7 +67,32 @@ public record MedRetrievalBaselineCase(
         List<String> expectedDocumentIds,
         @Nullable String expectedTopDocumentId,
         List<String> forbiddenDocumentIds,
-        double minRecall) {
+        double minRecall,
+        @Nullable String source) {
+
+    /**
+     * Creates a case without provenance.
+     *
+     * <p>保留给程序化构造的用例（测试夹具、一次性校验脚本）。从标注文件读入的用例总是带着
+     * {@code source}，它说明这条用例是从语料的哪个片段、按哪种改写方式构造出来的。</p>
+     *
+     * @param name                   case name, must not be blank
+     * @param scope                  isolation scope, must not be {@code null}
+     * @param query                  question text, must not be blank
+     * @param topK                   requested Top-K, must be positive
+     * @param includeSharedDocuments whether department-wide documents take part
+     * @param expectedDocumentIds    documents that must come back
+     * @param expectedTopDocumentId  best-ranked document, or {@code null} when unpinned
+     * @param forbiddenDocumentIds   documents that must never come back
+     * @param minRecall              fraction of the expected set that must come back
+     */
+    public MedRetrievalBaselineCase(String name, MedDocumentScope scope, String query, int topK,
+                                    boolean includeSharedDocuments, List<String> expectedDocumentIds,
+                                    @Nullable String expectedTopDocumentId,
+                                    List<String> forbiddenDocumentIds, double minRecall) {
+        this(name, scope, query, topK, includeSharedDocuments, expectedDocumentIds,
+                expectedTopDocumentId, forbiddenDocumentIds, minRecall, null);
+    }
 
     /**
      * Validates and normalises a baseline case.
@@ -73,7 +104,7 @@ public record MedRetrievalBaselineCase(
      *                                  recall requirement is outside {@code (0, 1]} for a case that
      *                                  expects something, or a case that expects nothing does not
      *                                  declare {@code minRecall == 0} together with at least one
-     *                                  forbidden identifier
+     *                                  forbidden identifier, or {@code source} is present but blank
      */
     public MedRetrievalBaselineCase {
         if (!StringUtils.hasText(name)) {
@@ -129,6 +160,10 @@ public record MedRetrievalBaselineCase(
             throw new IllegalArgumentException("baseline case '" + name
                     + "' expects " + expected.size() + " document(s), so minRecall must be above 0.0");
         }
+        if (source != null && !StringUtils.hasText(source)) {
+            throw new IllegalArgumentException("baseline case '" + name
+                    + "' declares a blank source; omit it or name where the case came from");
+        }
     }
 
     /**
@@ -180,7 +215,7 @@ public record MedRetrievalBaselineCase(
                 + ", expected=" + expectedDocumentIds.size()
                 + ", expectedTop='" + expectedTopDocumentId + '\''
                 + ", forbidden=" + forbiddenDocumentIds.size()
-                + ", minRecall=" + minRecall + '}';
+                + ", minRecall=" + minRecall + ", source='" + source + "'}";
     }
 
     /**
@@ -225,12 +260,13 @@ public record MedRetrievalBaselineCase(
                 && query.equals(that.query)
                 && expectedDocumentIds.equals(that.expectedDocumentIds)
                 && Objects.equals(expectedTopDocumentId, that.expectedTopDocumentId)
-                && forbiddenDocumentIds.equals(that.forbiddenDocumentIds);
+                && forbiddenDocumentIds.equals(that.forbiddenDocumentIds)
+                && Objects.equals(source, that.source);
     }
 
     @Override
     public int hashCode() {
         return Objects.hash(name, scope, query, topK, includeSharedDocuments, expectedDocumentIds,
-                expectedTopDocumentId, forbiddenDocumentIds, minRecall);
+                expectedTopDocumentId, forbiddenDocumentIds, minRecall, source);
     }
 }

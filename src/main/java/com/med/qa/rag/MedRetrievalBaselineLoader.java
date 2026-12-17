@@ -45,7 +45,8 @@ import java.util.TreeSet;
  *       "expectedDocumentIds": ["doc-a", "doc-b"],
  *       "expectedTopDocumentId": "doc-a",
  *       "forbiddenDocumentIds": ["doc-other-tenant"],
- *       "minRecall": 1.0
+ *       "minRecall": 1.0,
+ *       "source": "doc-a#title"
  *     }
  *   ]
  * }
@@ -53,7 +54,10 @@ import java.util.TreeSet;
  * <p>{@code patientId} omitted (or {@code null}) makes the case department-wide. {@code topK} defaults
  * to {@value #DEFAULT_TOP_K}, {@code includeSharedDocuments} to {@code true} and {@code minRecall} to
  * {@value #DEFAULT_MIN_RECALL}; a case with an empty {@code expectedDocumentIds} must state
- * {@code "minRecall": 0.0} explicitly, because the default would make it self-contradictory.</p>
+ * {@code "minRecall": 0.0} explicitly, because the default would make it self-contradictory.
+ * {@code source} is optional metadata naming where the case was derived from (a document title, a
+ * section heading, a keyword, a paraphrase, or a category of hand-written case); it never takes part
+ * in retrieval.</p>
  *
  * <p>Instances are immutable and safe to share.</p>
  */
@@ -72,7 +76,7 @@ public class MedRetrievalBaselineLoader {
 
     private static final Set<String> CASE_FIELDS = Set.of("name", "tenantId", "deptId", "patientId",
             "query", "topK", "includeSharedDocuments", "expectedDocumentIds", "expectedTopDocumentId",
-            "forbiddenDocumentIds", "minRecall");
+            "forbiddenDocumentIds", "minRecall", "source");
 
     private final ObjectMapper objectMapper;
 
@@ -203,9 +207,10 @@ public class MedRetrievalBaselineLoader {
         String expectedTop = optionalText(node, "expectedTopDocumentId", path);
         List<String> forbidden = optionalTextArray(node, "forbiddenDocumentIds", path);
         double minRecall = optionalDouble(node, "minRecall", path, DEFAULT_MIN_RECALL);
+        String source = optionalText(node, "source", path);
         try {
             return new MedRetrievalBaselineCase(name, scope, query, topK, includeShared, expected,
-                    expectedTop, forbidden, minRecall);
+                    expectedTop, forbidden, minRecall, source);
         } catch (IllegalArgumentException ex) {
             throw new IllegalArgumentException(path + " is invalid: " + ex.getMessage(), ex);
         }

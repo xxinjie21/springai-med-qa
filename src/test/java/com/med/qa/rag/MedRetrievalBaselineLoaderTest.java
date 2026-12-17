@@ -43,7 +43,8 @@ class MedRetrievalBaselineLoaderTest {
                   "expectedDocumentIds": ["doc-guide", "doc-record"],
                   "expectedTopDocumentId": "doc-guide",
                   "forbiddenDocumentIds": ["doc-other-patient"],
-                  "minRecall": 1.0
+                  "minRecall": 1.0,
+                  "source": "doc-guide#title"
                 },
                 {
                   "name": "guidelines-only",
@@ -86,6 +87,7 @@ class MedRetrievalBaselineLoaderTest {
         assertThat(ownRecord.expectedTopDocumentId()).isEqualTo("doc-guide");
         assertThat(ownRecord.forbiddenDocumentIds()).containsExactly("doc-other-patient");
         assertThat(ownRecord.minRecall()).isEqualTo(1.0d);
+        assertThat(ownRecord.source()).isEqualTo("doc-guide#title");
     }
 
     @Test
@@ -104,6 +106,8 @@ class MedRetrievalBaselineLoaderTest {
         assertThat(departmentWide.expectedDocumentIds()).containsExactly("doc-diabetes-guideline");
         assertThat(departmentWide.expectedTopDocumentId()).isNull();
         assertThat(departmentWide.forbiddenDocumentIds()).isEmpty();
+        // 来源是可选的：老标注文件没有它，程序化构造的用例也不需要它。
+        assertThat(departmentWide.source()).isNull();
     }
 
     @Test
@@ -227,6 +231,12 @@ class MedRetrievalBaselineLoaderTest {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> LOADER.parse(caseJson("\"query\": \"问诊\", \"minRecall\": \"all\"")))
                 .withMessageContaining("$.cases[0].minRecall must be a number");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> LOADER.parse(caseJson("\"query\": \"问诊\", \"source\": 7")))
+                .withMessageContaining("$.cases[0].source must be a string");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> LOADER.parse(caseJson("\"query\": \"问诊\", \"source\": \" \"")))
+                .withMessageContaining("$.cases[0].source must not be blank");
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> LOADER.parse(
                         caseJson("\"query\": \"问诊\", \"expectedDocumentIds\": \"doc\"")))

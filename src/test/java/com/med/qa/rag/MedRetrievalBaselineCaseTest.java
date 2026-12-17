@@ -158,6 +158,23 @@ class MedRetrievalBaselineCaseTest {
     }
 
     @Test
+    @DisplayName("a case records its provenance, and a blank one is refused")
+    void sourceIsOptionalButNeverBlank() {
+        MedRetrievalBaselineCase withSource = new MedRetrievalBaselineCase("case", cardioPatientOne(),
+                "高血压 首选 药物", 10, true, List.of("doc"), null, List.of(), 1.0d,
+                "doc-baseline-guide-hypertension#title");
+
+        assertThat(withSource.source()).isEqualTo("doc-baseline-guide-hypertension#title");
+        assertThat(withSource.toString()).contains("source='doc-baseline-guide-hypertension#title'");
+        assertThat(validCase().source()).isNull();
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new MedRetrievalBaselineCase("case", cardioPatientOne(),
+                        "高血压 首选 药物", 10, true, List.of("doc"), null, List.of(), 1.0d, " "))
+                .withMessageContaining("blank source");
+    }
+
+    @Test
     @DisplayName("a case that expects documents must require at least one of them")
     void aCaseThatExpectsDocumentsCannotAcceptZeroRecall() {
         assertThatIllegalArgumentException()
