@@ -32,7 +32,7 @@ A hospital-grade AI consultation backend built on **Spring Boot 4.1.1 + Spring A
 
 - **2,096 tests green**: `./mvnw verify` reports `Tests run: 2096, Failures: 0, Errors: 0, Skipped: 35` (the 35 skipped are Docker-dependent Testcontainers integration cases); the JaCoCo gate requires instruction ≥ 90%, branch ≥ 80%, line ≥ 90% (measured 95.12% / 86.41% / 95.72%).
 - **Quantifiable retrieval quality with a failing gate**: a 252-case frozen golden set (`version` 3) plus the aggregate gate `mean recall / MRR / mean NDCG@10 ≥ 0.99`, run against the same corpus in both the offline gate and the real PostgreSQL + pgvector integration evaluation; offline the three metrics are 1.0.
-- **Hybrid retrieval (dense vectors + lexical channel + RRF)**: on by default, RRF `k=60`; it falls back to dense-only when the lexical channel fails or has no hit. On the offline evaluation with distractors, NDCG@10 over the 252 cases rises from 0.9576 to 0.9774 (MRR 0.9454 → 0.9690).
+- **Hybrid retrieval (dense vectors + lexical channel + RRF)**: on by default, RRF `k=60`; it falls back to dense-only when the lexical channel fails or has no hit. On the offline evaluation with distractors, NDCG@10 over the 252 cases rises from 0.9714 to 0.9941 (MRR 0.9680 → 0.9949).
 - **Grounded citations**: before the first `message`, the SSE stream sends one `sources` event carrying exactly the documents the `QuestionAnswerAdvisor` spliced into the prompt (`id` / `title` / `source` / `score` / `snippet`); retrieval is not repeated and the evidence cannot diverge from the actual context.
 - **MCP Server, 3 tools**: `med_search_knowledge`, `med_get_session_record`, `med_list_patient_sessions`; disabled by default, HTTP transport reuses the API Key authentication, stdio fails closed without an authenticated subject.
 - **Observability**: LLM meters `med_qa_llm_request_duration_seconds` / `med_qa_llm_tokens_total` / `med_qa_llm_usage_missing_total`; a run ledger with stall alerts; cold-store size gauges; Prometheus rules and Alertmanager routing live under [`deploy/`](./deploy).
@@ -1187,8 +1187,8 @@ Current measured values (no Docker, emitted by `MedRetrievalBaselineQualityGateT
 
 | Scenario | Cases | mean Recall | MRR | mean NDCG@10 | Notes |
 |---|---|---|---|---|---|
-| Offline gate (frozen corpus + deterministic embedding, dense / hybrid) | 252 | 1.0000 | 1.0000 | 1.0000 | Gate threshold 0.99; citation hit rate 0.8695, refusal rate 1.0000 |
-| With distractors: dense -> hybrid RRF | 252 | 1.0000 -> 1.0000 | 0.9454 -> 0.9690 | 0.9576 -> 0.9774 | The lexical channel keeps unrelated distractors out of the top ranking |
+| Offline gate (frozen corpus + deterministic embedding, dense / hybrid) | 252 | 1.0000 | 1.0000 | 1.0000 | Gate threshold 0.99; citation hit rate 0.9933, refusal rate 0.8704 |
+| With distractors: dense -> hybrid RRF | 252 | 1.0000 -> 1.0000 | 0.9680 -> 0.9949 | 0.9714 -> 0.9941 | The lexical channel keeps unrelated distractors out of the top ranking |
 | Real PostgreSQL + pgvector integration evaluation | 252 | needs Docker | needs Docker | needs Docker | `MedRetrievalBaselineIntegrationTest`, run by the CI `integration` job |
 
 ```powershell

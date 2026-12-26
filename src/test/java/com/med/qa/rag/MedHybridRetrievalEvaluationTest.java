@@ -186,6 +186,9 @@ class MedHybridRetrievalEvaluationTest {
                             request.getFilterExpression()))
                     .map(document -> Map.entry(document,
                             cosine(queryVector, embeddingModel.embedText(document.text()))))
+                    // 官方 PgVectorStore 用 embedding <=> ? < 1 - threshold，等于 0 的相似度会被排除，
+                    // 内存评估必须采用同一严格比较，否则离线全绿而真实索引漏召回。
+                    .filter(entry -> entry.getValue() > request.getSimilarityThreshold())
                     .sorted(Map.Entry.<CorpusDocument, Double>comparingByValue(Comparator.reverseOrder())
                             .thenComparing(entry -> entry.getKey().id()))
                     .limit(request.getTopK())

@@ -30,7 +30,7 @@
 
 - **2,096 个测试全绿**：当前 `./mvnw verify` 实测 `Tests run: 2096, Failures: 0, Errors: 0, Skipped: 35`（35 个为需要 Docker 的 Testcontainers 集成用例）；JaCoCo 门禁要求指令 ≥ 90%、分支 ≥ 80%、行 ≥ 90%（实测 95.12% / 86.41% / 95.72%）。
 - **检索质量可量化、会失败**：252 例冻结 golden set（`version` 3）+ 聚合门禁 `mean recall / MRR / mean NDCG@10 ≥ 0.99`，离线与真实 PostgreSQL + pgvector 集成评测跑同一份集合；当前离线结果三项均为 1.0。
-- **混合检索（稠密向量 + 关键词通道 + RRF）**：默认开启，RRF `k=60`，关键词通道失败或无命中时自动退回纯向量；在带干扰文档的离线评估中，252 例的 NDCG@10 从 0.9576 提升到 0.9774（MRR 0.9454 → 0.9690）。
+- **混合检索（稠密向量 + 关键词通道 + RRF）**：默认开启，RRF `k=60`，关键词通道失败或无命中时自动退回纯向量；在带干扰文档的离线评估中，252 例的 NDCG@10 从 0.9714 提升到 0.9941（MRR 0.9680 → 0.9949）。
 - **引用接地**：SSE 在首个 `message` 之前发送一次 `sources` 事件，内容就是被 `QuestionAnswerAdvisor` 拼进提示词的那批文档（`id` / `title` / `source` / `score` / `snippet`），不重复检索、不与实际证据不一致。
 - **MCP Server 3 个工具**：`med_search_knowledge`、`med_get_session_record`、`med_list_patient_sessions`；默认关闭，HTTP 传输复用 API Key 认证，stdio 无认证主体时 fail closed。
 - **可观测**：LLM 指标 `med_qa_llm_request_duration_seconds` / `med_qa_llm_tokens_total` / `med_qa_llm_usage_missing_total`；后台作业运行账本与停摆告警；冷库规模指标；Prometheus 规则与 Alertmanager 路由见 [`deploy/`](./deploy)。
@@ -986,8 +986,8 @@ D56 把这两个方法接进调用链，且只补读、不新增任何写、删�
 
 | 场景 | 用例数 | mean Recall | MRR | mean NDCG@10 | 说明 |
 |---|---|---|---|---|---|
-| 离线门禁（冻结语料 + 确定性 embedding，纯向量 / 混合） | 252 | 1.0000 | 1.0000 | 1.0000 | 门禁阈值 0.99；引用命中率 0.8695，拒答率 1.0000 |
-| 带干扰文档：纯向量 → 混合 RRF | 252 | 1.0000 → 1.0000 | 0.9454 → 0.9690 | 0.9576 → 0.9774 | 关键词通道把无关干扰文档挡在排序之外 |
+| 离线门禁（冻结语料 + 确定性 embedding，纯向量 / 混合） | 252 | 1.0000 | 1.0000 | 1.0000 | 门禁阈值 0.99；引用命中率 0.9933，拒答率 0.8704 |
+| 带干扰文档：纯向量 → 混合 RRF | 252 | 1.0000 → 1.0000 | 0.9680 → 0.9949 | 0.9714 → 0.9941 | 关键词通道把无关干扰文档挡在排序之外 |
 | 真实 PostgreSQL + pgvector 集成评测 | 252 | 需 Docker | 需 Docker | 需 Docker | `MedRetrievalBaselineIntegrationTest`，由 CI `integration` job 执行 |
 
 ```powershell
