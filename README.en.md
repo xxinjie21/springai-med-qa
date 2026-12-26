@@ -8,9 +8,13 @@
 [![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk)](https://openjdk.org/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.1-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
 [![Spring AI](https://img.shields.io/badge/Spring%20AI-2.0.1-6bd33a?logo=spring)](https://spring.io/projects/spring-ai)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![pgvector](https://img.shields.io/badge/pgvector-HNSW%20%2F%20COSINE-336791)](https://github.com/pgvector/pgvector)
+[![Python](https://img.shields.io/badge/Python-medmemory%20companion-3776AB?logo=python&logoColor=white)](https://github.com/xxinjie21/medmemory)
+[![Vue](https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white)](https://vuejs.org/)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-A hospital-grade AI consultation backend built on **Spring Boot 4 + Spring AI**.
+A hospital-grade AI consultation backend built on **Spring Boot 4.1.1 + Spring AI 2.0.1 + Java 21**: SSE streaming QA, tenant/department/patient-scoped hybrid RAG retrieval, distributed conversation memory, MCP tools and full observability.
 
 **English** ｜ [简体中文](./README.md)
 
@@ -18,9 +22,21 @@ A hospital-grade AI consultation backend built on **Spring Boot 4 + Spring AI**.
 
 > The "front-end business system" for medical AI question answering plus distributed conversation
 > memory. The storage contract, field definitions and serialization protocol are strictly aligned
-> with [`med-langchain-memory`](https://github.com/xxinjie21/med-langchain-memory) (the Python
+> with [`medmemory`](https://github.com/xxinjie21/medmemory) (the Python
 > middleware), so the two repositories can read and migrate each other's data even though the code
 > bases are completely independent and share zero dependencies.
+
+---
+
+## Highlights
+
+- **2,096 tests green**: `./mvnw verify` reports `Tests run: 2096, Failures: 0, Errors: 0, Skipped: 35` (the 35 skipped are Docker-dependent Testcontainers integration cases); the JaCoCo gate requires instruction ≥ 90%, branch ≥ 80%, line ≥ 90% (measured 95.12% / 86.41% / 95.72%).
+- **Quantifiable retrieval quality with a failing gate**: a 252-case frozen golden set (`version` 3) plus the aggregate gate `mean recall / MRR / mean NDCG@10 ≥ 0.99`, run against the same corpus in both the offline gate and the real PostgreSQL + pgvector integration evaluation; offline the three metrics are 1.0.
+- **Hybrid retrieval (dense vectors + lexical channel + RRF)**: on by default, RRF `k=60`; it falls back to dense-only when the lexical channel fails or has no hit. On the offline evaluation with distractors, NDCG@10 over the 252 cases rises from 0.9576 to 0.9774 (MRR 0.9454 → 0.9690).
+- **Grounded citations**: before the first `message`, the SSE stream sends one `sources` event carrying exactly the documents the `QuestionAnswerAdvisor` spliced into the prompt (`id` / `title` / `source` / `score` / `snippet`); retrieval is not repeated and the evidence cannot diverge from the actual context.
+- **MCP Server, 3 tools**: `med_search_knowledge`, `med_get_session_record`, `med_list_patient_sessions`; disabled by default, HTTP transport reuses the API Key authentication, stdio fails closed without an authenticated subject.
+- **Observability**: LLM meters `med_qa_llm_request_duration_seconds` / `med_qa_llm_tokens_total` / `med_qa_llm_usage_missing_total`; a run ledger with stall alerts; cold-store size gauges; Prometheus rules and Alertmanager routing live under [`deploy/`](./deploy).
+- **Session lifecycle governance**: stale-session archival, certified cold export, hot-shard purge, mis-archive restore, orphan cold-copy reclaim and audit-trail retention trimming; all five background jobs default to disabled with `dry-run=true`.
 
 ---
 
@@ -32,7 +48,9 @@ A hospital-grade AI consultation backend built on **Spring Boot 4 + Spring AI**.
 - [Module layout](#module-layout)
 - [Unified storage contract](#unified-storage-contract)
 - [API surface](#api-surface)
+- [RAG pipeline](#rag-pipeline)
 - [MCP tools](#mcp-tools)
+- [Session lifecycle and background jobs](#session-lifecycle-and-background-jobs)
 - [Error codes](#error-codes)
 - [Environment variables](#environment-variables)
 - [Quick start](#quick-start)
@@ -41,6 +59,7 @@ A hospital-grade AI consultation backend built on **Spring Boot 4 + Spring AI**.
 - [Metrics](#metrics)
 - [CI/CD](#cicd)
 - [Deployment](#deployment)
+- [Design tradeoffs and known limitations](#design-tradeoffs-and-known-limitations)
 - [Roadmap progress](#roadmap-progress)
 - [License](#license)
 
@@ -126,16 +145,18 @@ flowchart TB
 |---|---|---|
 | Base framework | Spring Boot 4.1.1 | Web, IoC, AOP, graceful shutdown |
 | Model calls and streaming | Spring AI 2.0.1 | `ChatClient`, SSE streaming, `EmbeddingModel` |
-| Vector store and RAG | Spring AI `PgVectorStore` + `QuestionAnswerAdvisor` | PostgreSQL + pgvector, HNSW with COSINE similarity, metadata JSONPath filtering |
+| Vector store and RAG | Spring AI `PgVectorStore` + a lexical channel and RRF | PostgreSQL 16 + pgvector, HNSW with COSINE similarity, metadata JSONPath filtering |
 | MySQL sharding | ShardingSphere-JDBC 5.5.2 | Only the `crc32(session_id) % 16` algorithm plugin is ours; routing belongs to the framework |
-| Distributed lock and rate limiting | Redisson 3.45.1 (`RLock` / `RRateLimiter`) | Session lock with watchdog renewal, annotation-driven rate limiting |
-| ORM and migrations | MyBatis 3.0.4 + Flyway | Data access and versioned DDL (V1 to V3) |
+| Distributed lock and rate limiting | Redisson 3.45.1 (`RLock` / `RRateLimiter`) | Session lock with watchdog renewal, annotation-driven rate limiting, alert deduplication |
+| ORM and migrations | MyBatis Spring Boot Starter 4.0.0 + Flyway | Data access and versioned DDL (V1 to V7) |
 | Serialization | Protobuf 4.29.3 | Cross-language conversation protocol, stored as binary |
 | Masking | Hutool `DesensitizedUtil` 5.8.37 | ID card, phone number and medical record number masking triggered by a Jackson annotation |
 | API documentation | SpringDoc OpenAPI 2.8.5 | Swagger UI with chat, session and rag groups |
+| MCP server | Spring AI MCP server webmvc starter 2.0.1 | Tools declared with `@McpTool`, served on the existing port |
 | Health checks | Spring Boot Actuator | `/actuator/health` with per-component MySQL and Redis probes, `/actuator/info` version matrix, Kubernetes liveness and readiness probe groups |
 | Metrics and alerting | Micrometer, Prometheus, Alertmanager | `/actuator/prometheus` scrape endpoint; `com.med.qa.alert` pushes alerts to the log and to `med_qa_alert_total`, with rules and routing under `deploy/` |
-| Testing | JUnit 5, Mockito, H2, Testcontainers | The unit suite is fully offline; integration tests skip themselves when Docker is unavailable |
+| Chat frontend | Vue 3 + Vite | Minimal chat UI in `web/`, talks to the SSE endpoint and `sources` event |
+| Testing | JUnit 5, Mockito, H2, Testcontainers 1.21.4 | The unit suite is fully offline; integration tests skip themselves when Docker is unavailable |
 | Coverage | JaCoCo 0.8.13 | Bound to `verify`; the report is a CI artifact and the `check` gate fails the build below the thresholds |
 
 ---
@@ -148,17 +169,19 @@ src/main/java/com/med/qa/
 │   └── ratelimit/     # @RateLimit annotation plus the Redisson RRateLimiter aspect
 ├── config/            # Redis, Redisson, VectorStore, Embedding, ChatMemory, Security, OpenAPI wiring
 ├── domain/            # ChatMessageDO/ChatSessionDO/AuditLogDO plus RoleType/SessionStatus/AuditOutcome
+├── job/               # MedJobRunLedger run ledger plus MedColdStoreMetrics cold-store gauges
 ├── memory/            # Official ChatMemory repository bridge, two-tier reads/writes, cache, lock, shard algorithm, Protobuf codec
-├── rag/               # Document ingestion, tag-filtered retrieval, QuestionAnswerAdvisor factory
+├── metrics/           # MedChatModelMetrics: LLM latency and token meters
+├── rag/               # Document ingestion, tag-filtered retrieval, lexical channel, RRF fusion, citation capture, golden-set evaluation
 ├── mapper/            # MyBatis mappers over the ShardingSphere data source plus type handlers
-├── service/           # ChatStreamService / MedChatSessionService / AuditService
-├── security/          # ApiKeyAuthFilter, PatientAccessGuard, @RequireDept department authorization
+├── service/           # Consultation stream, session lifecycle, cold archive/purge/restore/reclaim, transcript read, audit
+├── security/          # ApiKeyAuthFilter, PatientAccessGuard, RequestIdentityGuard, @RequireDept
 ├── audit/             # @MedAudit annotation, AOP aspect, audit persistence
 ├── privacy/           # @Desensitize annotation, Jackson serializer, MaskType
 ├── actuator/          # MedStorageHealthIndicator plus MedComponentInfoContributor
 ├── alert/             # Alert chain: storage monitor, policy and deduplication, log and Micrometer sinks
+├── mcp/               # MedMcpTools: three knowledge-search and consultation-record MCP tools
 ├── controller/        # REST and SSE endpoints plus DTOs
-├── mcp/               # MCP server tools (knowledge search, patient consultation records)
 └── MedQaApplication.java
 
 src/main/resources/
@@ -166,11 +189,12 @@ src/main/resources/
 ├── application-dev.yml / -prod.yml
 ├── sharding/med-sharding.yaml  # ShardingSphere rules (SHARDING plus SINGLE)
 ├── mapper/*.xml                # MyBatis SQL
-├── db/migration/               # Flyway V1 to V3 DDL
+├── db/migration/               # Flyway V1 to V7 DDL and indexes
 └── META-INF/services/...       # Shard algorithm SPI registration
 
-docs/                            # Deployment handbook
-docker/mysql/init/               # Compose MySQL init script (database plus least-privilege account)
+web/                            # Vue 3 + Vite chat frontend (npm run dev / build), see web/README.md
+docs/                           # Deployment handbook (DEPLOYMENT.md), RAG retrieval evaluation notes
+docker/mysql/init/              # Compose MySQL init script (database plus least-privilege account)
 deploy/prometheus/               # Prometheus scrape config and alert rules
 deploy/alertmanager/             # Alertmanager routing and inhibition rules
 scripts/verify-docker-build.sh   # Real container build verification
@@ -313,26 +337,23 @@ JSON envelope, so letting it through would surface as an opaque content-negotiat
 cross-component contract is guarded by `StreamingIdentityContractTest`, which runs the real
 API key → principal → controller → service → guards chain and asserts both that a body claiming
 someone else's identity is refused and that, when the body claims nothing, the coordinates reaching the
-session layer are the **principal's**. That is exactly the class of defect the review found when 1389
-single-component tests could not notice that a guard was never called.
+session layer are the **principal's**. Single-component tests cannot notice that a guard was never called; the cross-component chain test does.
 
 **That contract test immediately caught a defect (D41).** `ChatStreamService`'s javadoc promised that a
 deployment without a `ChatClient.Builder` is rejected with `LLM_SERVICE_ERROR`, but Spring AI declares
 that builder with a **mandatory** `ChatModel` parameter and `ObjectProvider.getIfAvailable()` does not
 swallow an instantiation failure — so a deployment with no model received a bean-creation stack trace
 and a `500` instead of the documented 503. The fix folds `BeansException` and "returned null" into the
-same business error (`resolveChatClientBuilder`). This is precisely the "the comment promises one thing,
-the code does another" category the review named, and it is only visible to a test that drives the
-**real** `ObjectProvider` — a mock always returns null, which is why 1389 tests never saw it.
+same business error (`resolveChatClientBuilder`). The defect is only visible to a test that drives the
+**real** `ObjectProvider` — a mock always returns null, so a mocked chain would never see it.
 
 #### Where the RAG administration surface gets its scope (D42)
 
 The three `/api/rag/**` endpoints (ingest, delete, search) take their tenant / department / patient
 **from the API key as well**. The identity fields in the body are consistency claims checked by the same
 `RequestIdentityGuard`: absent means "use the principal's own value", and a contradiction is refused.
-Before D42 these endpoints treated the body's scope as authoritative, so any staff key could read, write
-and even physically delete another department's vectors just by putting that department's `deptId` in the
-JSON — P0-3 of the 2026-09-25 review.
+These endpoints never treat the body's scope as authoritative, so a staff key cannot read, write
+or physically delete another department's vectors by naming that department in the JSON.
 
 | Change | Why |
 |---|---|
@@ -387,7 +408,7 @@ D44 turns "the window is a view, the transcript is the record" into a code fact:
 
 The cross-component contract is guarded by `ChatMemoryWindowIntegrationTest` (offline: a 2-message window
 against a 5-message transcript) and by
-`MedStorageAndLockIntegrationTest#memoryWindowTrimsButTranscriptKeepsEveryTurn` (real MySQL + Redis Stack:
+`MedStorageAndLockIntegrationTest#memoryWindowTrimsButTranscriptKeepsEveryTurn` (real MySQL 8.0.36 + Redis 7-alpine:
 a 4-message window against 10 rows in the shard). Single-component tests cannot see the difference — the
 bridge test only observes the messages handed to the repository, and the repository test never runs the
 window.
@@ -1100,6 +1121,86 @@ requires, the new guards were **watched to go red**.
 
 ---
 
+## RAG pipeline
+
+```
+Ingestion: document text + tenant / dept / patient tags
+        |  metadata-mode=NONE: embed the text only, tags stay in metadata
+        v
+Retrieval: PgVectorStore dense recall --\
+           lexical channel (same-table SQL) --+--> RRF fusion (k=60) --> scope recheck (fail closed)
+        v
+Generation: QuestionAnswerAdvisor splices the evidence into the prompt
+        |  MedSourceCapturingAdvisor reads the same documents -> SSE sources
+        v
+Evaluation: 252-case golden set + aggregate quality gate
+```
+
+### 1. Ingestion and isolation
+
+- `POST /api/rag/documents/ingest` is STAFF-only. Documents are stored verbatim: no splitting, no text normalization, no entity extraction. Visibility is decided only by the `tenant_id / dept_id / patient_id` metadata tags written at ingestion.
+- `spring.ai.openai.embedding.metadata-mode` is fixed to `NONE`: only the body text goes into the embedding, the isolation tags stay in the metadata for the JSONPath predicate. It is deliberately not an environment variable, and `EmbeddingModelConfig` falls back to `NONE` when the property is absent rather than Spring AI's default `EMBED` (see "Keeping isolation metadata out of the embedded text (D45)").
+- Filter predicates are built by `MedRetrievalFilters` from `MedDocumentScope`; after retrieval `MedRetrievalService#enforceScope` rechecks every returned document tag by tag and aborts with `INTERNAL_ERROR` on any out-of-scope document instead of silently dropping it.
+- The vector table and HNSW / COSINE index are created lazily by the official `PgVectorStore`; the connection pool is owned by `MedPgVectorJdbc` and is **not a DataSource bean**. The vector column width comes from `MED_EMBEDDING_DIMENSIONS` (default 1536) and must match the embedding model.
+- Guard rails: `topK` defaults to 4, max 50; `similarityThreshold` defaults to 0.0 (accept all); query text capped at 1000; ingestion batch 25, at most 500 documents per request, single document capped at 20000 characters.
+
+### 2. Hybrid retrieval and RRF
+
+| Channel | Implementation | Notes |
+|---|---|---|
+| Dense vector | Official `PgVectorStore` + configured `EmbeddingModel` | Cosine similarity, Top-K and JSONPath filtering run in PostgreSQL by the official store |
+| Lexical | `MedPgVectorKeywordSearch` | Queries the same vector table's `id / content / metadata`; the SQL carries only the isolation predicate with `LIMIT 1000` to avoid a full scan; rows are re-checked through `MedRetrievalFilters` and `MedMetadataFilter` |
+| Fusion | `MedLexicalFusion` -> `MedDocumentRankFusion` / `ReciprocalRankFusion` | `score(d) = Σ 1 / (k + rankᵢ(d))`, `k` from `med.retrieval.hybrid.rrf-k` (default 60); de-duplicated by document id, ranked and truncated to `topK` |
+
+- Tokenization is done by `MedQueryTokenizer`: Chinese becomes character bigrams (a single character forms a single-character group), Latin and digit runs lowercased, punctuation and whitespace are separators; scoring is a coverage ratio (hit query terms / query terms), zero hit returns nothing, ties break by document id ascending.
+- **The lexical channel is not BM25**: there is no inverted index, no IDF, no term-frequency saturation, and no second keyword index. It is a lexical recall gain for the current corpus size; at larger corpora or stronger lexical-recall needs its recall ceiling has to be re-evaluated (see "Design tradeoffs and known limitations").
+- **Fallback semantics**: `MED_RETRIEVAL_HYBRID_ENABLED=false`, no lexical channel, the lexical channel throws (for example the database is down), dense results are empty, or the lexical channel has no hit all fall back to dense results as-is; the lexical channel is a gain, not a dependency, and a consultation turn must not fail because of it.
+- **Failure semantics**: an Embedding failure maps to `LLM_SERVICE_ERROR`, an index query failure to `STORAGE_ERROR`; retrieval never degrades to an empty list on failure ("no evidence" and "the corpus really has none" must stay distinguishable).
+
+### 3. Grounded citations
+
+- `MedRagAdvisorFactory` builds the official `QuestionAnswerAdvisor` per consultation scope, reusing the production `MedRetrievalService` (hybrid retrieval, Top-K, threshold and isolation all have one implementation), decorated by `MedSourceCapturingAdvisor`.
+- After the official advisor's `before` phase writes the evidence into the `ChatClientRequest` context, the decorator reads the same `Document` batch and compresses it into `MedSourceReference` (`id` / `title` / `source` / `score` / `snippet`): it does not re-read the store or re-rank.
+- `ChatStreamService` emits the reference list as `ChatStreamEvent.SOURCES`, mapped to the SSE `sources` event by the controller before the first `message`; the event is not sent when there is no hit.
+
+### 4. Retrieval quality evaluation
+
+Evaluation uses a **frozen golden set** (`src/test/resources/rag/retrieval-baseline.json`, currently **252 cases, `version` 3**) and a **frozen corpus** (`RetrievalBaselineCorpus`, 6 documents). Every case records its `source`, so where a case came from can be challenged later. The components only measure:
+
+| Case assertion | Field | Regression it guards |
+|---|---|---|
+| Recall | `expectedDocumentIds` + `minRecall` | Filters eat the documents that should have returned |
+| Ranking | `expectedTopDocumentId` | Documents are present but the most relevant one is not first |
+| Isolation | `forbiddenDocumentIds` | A document that should not appear does (cross-patient / department / tenant leak) |
+
+An empty `expectedDocumentIds` is a valid **reverse case**: it must also declare `minRecall: 0.0` and a non-empty `forbiddenDocumentIds`, used to catch a broken tag filter. `MedRetrievalBaselineLoader` rejects unknown fields with a JSON path; `MedRetrievalBaselineEvaluator` hands each case to the production `MedRetrievalService` and compares document identifiers only; case question text never enters logs, reports or `toString()`.
+
+The aggregate gate `RetrievalQualityGate` runs in both the offline gate and the real PostgreSQL + pgvector integration evaluation:
+
+| Metric | Threshold |
+|---|---|
+| mean recall | ≥ 0.99 |
+| MRR | ≥ 0.99 |
+| mean NDCG@10 | ≥ 0.99 |
+
+Current measured values (no Docker, emitted by `MedRetrievalBaselineQualityGateTest` and `MedHybridRetrievalEvaluationTest` under `./mvnw verify`):
+
+| Scenario | Cases | mean Recall | MRR | mean NDCG@10 | Notes |
+|---|---|---|---|---|---|
+| Offline gate (frozen corpus + deterministic embedding, dense / hybrid) | 252 | 1.0000 | 1.0000 | 1.0000 | Gate threshold 0.99; citation hit rate 0.8695, refusal rate 1.0000 |
+| With distractors: dense -> hybrid RRF | 252 | 1.0000 -> 1.0000 | 0.9454 -> 0.9690 | 0.9576 -> 0.9774 | The lexical channel keeps unrelated distractors out of the top ranking |
+| Real PostgreSQL + pgvector integration evaluation | 252 | needs Docker | needs Docker | needs Docker | `MedRetrievalBaselineIntegrationTest`, run by the CI `integration` job |
+
+```powershell
+# Offline retrieval tests (the 252-case gate and hybrid comparison; no Docker)
+.\mvnw.cmd "-Dtest=MedRetrievalBaseline*Test" test
+.\mvnw.cmd "-Dtest=MedHybridRetrievalEvaluationTest" test
+```
+
+> The evaluation uses the deterministic `DeterministicEmbeddingModel` stub: similarity, Top-K, ranking and filtering are evaluated in the real `PgVectorStore` / PostgreSQL (integration) or an equivalent cosine stub (offline); the verified thing is the retrieval, filtering, fusion and ranking chain. It does not represent the semantic quality of a real model on a real corpus, and the golden set and integration evaluation should be rerun after changing the model or the corpus.
+
+---
+
 ## MCP tools
 
 Besides the REST API the service can act as an **MCP server** (Model Context Protocol) for external AI
@@ -1161,6 +1262,24 @@ interaction), `MedMcpToolProtocolTest` (a minimal `@McpTool` → MCP tool specif
 
 ---
 
+## Session lifecycle and background jobs
+
+From consultation to hot/cold split, five background jobs plus the audit-log retention trim carry the session along. **All default to disabled with `dry-run=true`**: enabling a capability still only produces a report; no clinical data is changed or deleted before an operator has read it. Each job has its own `enabled` / `dry-run` switches, independent schedule and Redisson lock. The guards, counts and guard tests for each job are in the D47–D56 subsections under "API surface".
+
+| Job | Config prefix | What it does | Key guard |
+|---|---|---|---|
+| Stale-session archival (D47) | `MED_SESSION_RETENTION_*` | Moves `ACTIVE` sessions untouched beyond the idle threshold to `ARCHIVED` and evicts their Redis window | The staleness predicate is in the same UPDATE; the session lock is held; no message is deleted |
+| Cold archive export and certification (D48) | `MED_SESSION_ARCHIVE_*` | Copies the archived transcript to the non-sharded `med_message_archive` in Protobuf, and writes a manifest (message count + SHA-256) only after reading the cold copy back and comparing it | The cold copy must reproduce the digest first; the hot transcript is read-only; no hot row is deleted |
+| Hot-shard purge (D50) | `MED_SESSION_PURGE_*` | Deletes the 16-shard hot rows of a certified cold copy (the only job that deletes clinical data) | Cold copy verified first, hot rows verified next; `min-archived-age=7d` cooling window; only `med_message` is touched |
+| Mis-archive restore (D51) | `POST /api/sessions/{id}/restore` | Moves a mis-archived session back to the hot tier and retires its export certification; reversible within the 7-day window | The cold copy must still be reversible; archive associations are cleaned up after restore |
+| Orphan cold-copy reclaim (D52) | `MED_SESSION_RECLAIM_*` | Deletes the cold copy left behind after restore that nothing references anymore | Containment check: the live transcript must contain every message of the cold copy; only the cold copy is deleted, never the manifest |
+| Audit log retention trim (D55) | `MED_AUDIT_LOG_RETENTION_*` | Trims `med_audit_log` by retention period, the only delete path for the audit table | Retention floor 90 days; no request-path caller; same two switches |
+
+- **Run ledger (D53)**: every run records the assembly context, start/end time, outcome, skip and reject counts and failure reason. A stalled job (no run by its interval) is reported through `MedJobRunLedger` and raises an alert.
+- **Cold-store size (D54)**: `MedColdStoreMetrics` publishes cold-store rows, oldest-record age and reclaim backlog gauges for capacity trends and backfill progress; it deliberately does not publish an audit-table size gauge.
+
+---
+
 ## Error codes
 
 | Code | Meaning | Typical situation |
@@ -1205,6 +1324,9 @@ interaction), `MedMcpToolProtocolTest` (a minimal `@McpTool` → MCP tool specif
 | `MED_CHAT_MAX_MESSAGES` | `20` | Short-term memory window |
 | `MED_CHAT_STREAM_HEARTBEAT` / `MED_CHAT_STREAM_TIMEOUT` | `15` / `120` | SSE heartbeat and timeout in seconds |
 | `MED_LOCK_WAIT_TIME` / `MED_LOCK_LEASE_TIME` / `MED_LOCK_WATCHDOG_TIMEOUT` | `3s` / `0s` / `30s` | Session lock (a lease of `0` hands renewal to the watchdog) |
+| `MED_SESSION_DEFAULT_PAGE_SIZE` / `MED_SESSION_MAX_PAGE_SIZE` | `20` / `100` | Default listing page size and requested ceiling |
+| `MED_SESSION_MAX_TITLE_LENGTH` | `200` | Session title length cap (protects the `med_session` `VARCHAR(255)` column) |
+| `MED_SESSION_PURGE_MIN_ARCHIVED_AGE` | `7d` | Minimum archived age before hot-shard purge: `restore` can still revert within this window, after which the cold copy is the only readable form |
 | `MED_SESSION_RETENTION_ENABLED` / `MED_SESSION_RETENTION_DRY_RUN` | `false` / `true` | Stale-session retention sweep (off and report-only by default, see D47) |
 | `MED_SESSION_ARCHIVE_ENABLED` / `MED_SESSION_ARCHIVE_DRY_RUN` | `false` / `true` | Cold archive export of archived transcripts (off and report-only by default, see D48) |
 | `MED_SESSION_PURGE_ENABLED` / `MED_SESSION_PURGE_DRY_RUN` | `false` / `true` | Hot-shard purge of certified cold copies (off, report-only and with a 7-day cooling-off window by default, see D50) |
@@ -1221,10 +1343,16 @@ interaction), `MedMcpToolProtocolTest` (a minimal `@McpTool` → MCP tool specif
 | `MED_PGVECTOR_POOL_SIZE` / `MED_PGVECTOR_CONNECTION_TIMEOUT_MS` / `MED_PGVECTOR_INITIALIZE_SCHEMA` | `4` / `3000` / `true` | Pool size, connection timeout and schema initialization |
 | `MED_RAG_TOP_K` / `MED_RAG_MAX_TOP_K` / `MED_RAG_SIMILARITY_THRESHOLD` | `4` / `50` / `0.0` | Retrieval parameters |
 | `MED_RAG_INGEST_BATCH_SIZE` / `MED_RAG_INGEST_MAX_DOCUMENTS` | `25` / `500` | Ingestion limits |
+| `MED_RAG_INGEST_MAX_CONTENT_LENGTH` | `20000` | Per-document character cap |
+| `MED_RAG_MAX_QUERY_LENGTH` | `1000` | Retrieval query text character cap |
+| `MED_RAG_ADVISOR_ORDER` | `1` | Advisor position in the advisor chain |
+| `MED_RETRIEVAL_HYBRID_ENABLED` / `MED_RETRIEVAL_HYBRID_RRF_K` | `true` / `60` | Hybrid retrieval switch and RRF smoothing constant; falls back to dense-only when the lexical channel has no hit or fails |
 | `MED_MCP_ENABLED` | `false` | MCP server switch; off by default, reuses the existing port when on |
 | `MED_MCP_PROTOCOL` / `MED_MCP_ENDPOINT` | `STREAMABLE` / `/mcp` | MCP transport and HTTP endpoint |
+| `MED_MCP_SSE_ENDPOINT` / `MED_MCP_SSE_MESSAGE_ENDPOINT` | `/sse` / `/mcp/message` | Two SSE endpoints (legacy transport, marked deprecated in 2.0) |
 | `MED_MCP_STDIO` | `false` | stdio transport; no HTTP principal, so tools fail closed |
 | `MED_MCP_NAME` / `MED_MCP_VERSION` | `springai-med-qa` / `1.0.0` | Advertised MCP server name and version |
+| `MED_MCP_INSTRUCTIONS` | built-in description | Instruction text the MCP server describes itself with to the client |
 | `MED_ALERT_ENABLED` | `true` | Master switch of the alert chain (no alert bean exists when `false`) |
 | `MED_ALERT_CHECK_INTERVAL` / `MED_ALERT_INITIAL_DELAY` | `60s` / `30s` | Storage probe period and startup grace period |
 | `MED_ALERT_COOLDOWN` | `10m` | Suppression window per `code:component` fingerprint (`0` disables deduplication) |
@@ -1271,6 +1399,18 @@ docker compose up -d redis
 > The unit suite uses H2 and Mockito doubles, so it is green without any middleware; Testcontainers
 > integration tests skip themselves when no Docker daemon is running.
 
+### Option 3: Vue chat frontend (optional)
+
+The backend stays on 8080; the frontend lives in `web/` (Vue 3 + Vite, dev server default 5173, `/api` proxied to 8080):
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+Fill in the API key, tenant, department and patient in the UI to create a session, consult over the stream and view citations; the build output is in `web/dist/`. See [`web/README.md`](./web/README.md).
+
 ### First requests (optional)
 
 ```bash
@@ -1293,11 +1433,12 @@ curl -N -X POST http://localhost:8080/api/chat/stream \
 |---|---|
 | Unit tests | JUnit 5 and Mockito; every external dependency is mocked or replaced by H2, so `mvn test` is offline and green |
 | Build contract tests | Parse `pom.xml`, `Dockerfile`, `docker-compose.yml` and `.github/workflows/*.yml` and assert the key contracts |
-| Cross-component contract tests | Assert that the components are really wired to each other, not merely that each works alone: `ApplicationProfileContractTest` binds the effective configuration value across profiles (D40), `StreamingIdentityContractTest` runs the real API key to principal to controller to service to guards chain (D41), `RagAdminAuthorizationContractTest` runs that same chain again over `/api/rag/**` (D42), and `EmbeddingMetadataContractTest` binds the effective `metadata-mode` and demonstrates with the real Spring AI formatter whether the tags enter the vector (D45), and `ChatSessionMapperRetentionShardingTest` verifies against the real DDL that the archiving statement carries the staleness predicate itself (D47), and `SessionArchiveMapperShardingTest` verifies the cold archive's candidate query, its idempotent copy and a byte-exact BLOB round trip against the real DDL (D48), and `SessionPurgeMapperShardingTest` verifies that all four purge predicates are load-bearing, that `markPurged` is a compare-and-set, and that the delete removes one session's rows from one shard without touching the cold tables (D50). The 2026-09-25 review traced "1389 green tests missed three P0 defects" to the absence of exactly this layer |
-| Integration tests | `src/test/java/com/med/qa/integration`: Testcontainers boots a real MySQL and Redis Stack to exercise the storage and lock chain (D30), and a real PostgreSQL + pgvector for the RAG tag-filtered retrieval chain (D36) and the retrieval-quality baseline (D39) |
+| Cross-component contract tests | Assert that the components are really wired to each other, not merely that each works alone: `ApplicationProfileContractTest` binds the effective configuration value across profiles (D40), `StreamingIdentityContractTest` runs the real API key to principal to controller to service to guards chain (D41), `RagAdminAuthorizationContractTest` runs that same chain again over `/api/rag/**` (D42), and `EmbeddingMetadataContractTest` binds the effective `metadata-mode` and demonstrates with the real Spring AI formatter whether the tags enter the vector (D45), and `ChatSessionMapperRetentionShardingTest` verifies against the real DDL that the archiving statement carries the staleness predicate itself (D47), and `SessionArchiveMapperShardingTest` verifies the cold archive's candidate query, its idempotent copy and a byte-exact BLOB round trip against the real DDL (D48), and `SessionPurgeMapperShardingTest` verifies that all four purge predicates are load-bearing, that `markPurged` is a compare-and-set, and that the delete removes one session's rows from one shard without touching the cold tables (D50). |
+| Integration tests | `src/test/java/com/med/qa/integration`: Testcontainers boots a real MySQL 8.0.36 and Redis 7-alpine to exercise the storage and lock chain (D30), and a real PostgreSQL 16 + pgvector for the RAG tag-filtered retrieval chain (D36) and the retrieval-quality baseline (D39) |
 | Integration skip switch | Without Docker the class is disabled by default (a local convenience); once Docker is declared mandatory the same condition becomes a hard failure, see below |
 | Coverage | JaCoCo is bound to `verify`; the report lands in `target/site/jacoco/index.html` |
 | Coverage gate | The `jacoco-coverage-gate` execution (bound to `verify`, `haltOnFailure`) enforces instructions at 90 percent or more, branches at 80 percent or more and lines at 90 percent or more, with the floors declared as `jacoco.min.*` properties; falling below fails the build so CI cannot merge it |
+| Measured this run | `./mvnw verify` reports `Tests run: 2096, Failures: 0, Errors: 0, Skipped: 35` (35 skipped are Docker-dependent Testcontainers integration cases); JaCoCo instruction 95.12%, branch 86.41%, line 95.72% |
 
 ```bash
 ./mvnw clean verify          # full unit suite, coverage report and the gate
@@ -1539,7 +1680,7 @@ A steadily growing `med_qa_llm_usage_missing_total` means the provider does not 
 | Workflow | Trigger | Action |
 |---|---|---|
 | `ci.yml`, `verify` job | Push or pull request to `main` | Temurin JDK 21 with Maven caching, then `./mvnw verify`, then uploads the JaCoCo and Surefire reports |
-| `ci.yml`, `integration` job | Push or pull request to `main` | Temurin JDK 21 with a middleware image layer cache, then `com.med.qa.integration.*IntegrationTest` only - against a real MySQL 8.0, Redis Stack and pgvector - under `MED_TEST_INTEGRATION_REQUIRED=true`; any failure blocks the change |
+| `ci.yml`, `integration` job | Push or pull request to `main` | Temurin JDK 21 with a middleware image layer cache, then `com.med.qa.integration.*IntegrationTest` only - against a real MySQL 8.0.36, Redis 7-alpine and pgvector pg16 - under `MED_TEST_INTEGRATION_REQUIRED=true`; any failure blocks the change |
 | `docker-publish.yml` | Push of a `v*` tag or manual `workflow_dispatch` | Multi-stage build inside the container, login to GHCR, push `ghcr.io/xxinjie21/springai-med-qa` |
 
 The integration stage uses three independent locks against the silent skip: (1) the environment
@@ -1566,6 +1707,27 @@ exits cleanly with code 2 when no Docker daemon is available, so it never blocks
 by `MedPgVectorJdbc` and is **not a DataSource bean**, so the MySQL / ShardingSphere chain is
 unaffected; the vector table and its HNSW index are created lazily by the official `PgVectorStore`
 on first retrieval, so a missing PostgreSQL cannot break context startup.
+
+---
+
+## Design tradeoffs and known limitations
+
+### Tradeoffs
+
+- **No rebuilt primitives**: vector store, cache, sharding, locking, rate limiting, serialization, API documentation and the MCP protocol all reuse mature commercial or mainstream open-source components; this repository writes only the business integration and the necessary guards (filter, interceptor, AOP, aspect, factory).
+- **Failures do not silently degrade**: a failed cache read degrades to a miss (MySQL is the source of truth), but locking, rate limiting, retrieval and the write path fail and propagate; "no evidence" and "system failure" must stay distinguishable.
+- **Isolation at the tag layer**: visibility is decided by the `tenant_id / dept_id / patient_id` metadata tags plus JSONPath predicates; problem and document text are not parsed to decide ownership.
+
+### Known limitations
+
+- **The lexical channel is not BM25**: it is same-table SQL coverage scoring plus RRF fusion, with no inverted index, IDF or term-frequency saturation, and no second keyword index; its recall ceiling in larger corpora or stronger lexical-recall scenarios needs re-evaluation.
+- **Integration tests require Docker**: 35 Testcontainers / real-middleware cases skip without a Docker environment; the offline suite and golden-set gate run on every build, but behavior on real MySQL / Redis / PostgreSQL + pgvector is covered by the CI `integration` job and by a local `verify` with Docker.
+- **No cross-encoder rerank yet**: retrieval ranking currently relies on embedding similarity plus RRF, with no independent second relevance-scoring model; Top-K ranking quality is bounded by the chosen embedding model.
+- **Offline evaluation does not represent real semantic quality**: the offline gate uses the deterministic embedding stub; it verifies the retrieval, filtering, fusion and ranking chain, not the semantic quality of a real model on a real corpus. Re-run the golden set and integration evaluation after changing the model or corpus.
+- **Documents are not split or entity-extracted**: documents enter the store verbatim, so recall granularity is bounded by document length; there is no text-level ACL or entity-level permissioning.
+- **Conversation memory is a bounded window**: the Redis cache window holds only the recent message tail, the source of truth is the MySQL shards; the short-term window bounds the prompt only and never deletes a persisted transcript.
+- **MCP is disabled by default**: with `MED_MCP_ENABLED=false` no MCP route is registered; stdio transport has no authenticated subject and the tools fail closed, usable only by a local client that can bind a subject.
+- **Background jobs are off by default**: the five lifecycle jobs and the audit-log retention trim default to `enabled=false` and `dry-run=true`; read the dry-run report and confirm the thresholds before arming them.
 
 ---
 

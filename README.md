@@ -8,36 +8,56 @@
 [![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk)](https://openjdk.org/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.1-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
 [![Spring AI](https://img.shields.io/badge/Spring%20AI-2.0.1-6bd33a?logo=spring)](https://spring.io/projects/spring-ai)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![pgvector](https://img.shields.io/badge/pgvector-HNSW%20%2F%20COSINE-336791)](https://github.com/pgvector/pgvector)
+[![Python](https://img.shields.io/badge/Python-medmemory%20companion-3776AB?logo=python&logoColor=white)](https://github.com/xxinjie21/medmemory)
+[![Vue](https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white)](https://vuejs.org/)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-基于 **Spring Boot 4 + Spring AI** 的医院生产级 AI 问诊后端服务。
+基于 **Spring Boot 4.1.1 + Spring AI 2.0.1 + Java 21** 的医院级 AI 问诊后端：SSE 流式问答、带租户/科室/患者隔离的混合 RAG 检索、分布式会话记忆、MCP 工具与完整的运维观测。
 
 [English](./README.en.md) ｜ **简体中文**
 
 </div>
 
 > 医疗 AI 知识问答 + 分布式会话记忆存储的「前端业务系统」。会话存储规范、字段定义、序列化协议与
-> [`med-langchain-memory`](https://github.com/xxinjie21/med-langchain-memory)（Python 底层中间件）严格对齐，
+> [`medmemory`](https://github.com/xxinjie21/medmemory)（Python 底层中间件）严格对齐，
 > 两仓库数据可互读互迁，但代码完全独立、零依赖。
+
+---
+
+## 亮点
+
+- **2,096 个测试全绿**：当前 `./mvnw verify` 实测 `Tests run: 2096, Failures: 0, Errors: 0, Skipped: 35`（35 个为需要 Docker 的 Testcontainers 集成用例）；JaCoCo 门禁要求指令 ≥ 90%、分支 ≥ 80%、行 ≥ 90%（实测 95.12% / 86.41% / 95.72%）。
+- **检索质量可量化、会失败**：252 例冻结 golden set（`version` 3）+ 聚合门禁 `mean recall / MRR / mean NDCG@10 ≥ 0.99`，离线与真实 PostgreSQL + pgvector 集成评测跑同一份集合；当前离线结果三项均为 1.0。
+- **混合检索（稠密向量 + 关键词通道 + RRF）**：默认开启，RRF `k=60`，关键词通道失败或无命中时自动退回纯向量；在带干扰文档的离线评估中，252 例的 NDCG@10 从 0.9576 提升到 0.9774（MRR 0.9454 → 0.9690）。
+- **引用接地**：SSE 在首个 `message` 之前发送一次 `sources` 事件，内容就是被 `QuestionAnswerAdvisor` 拼进提示词的那批文档（`id` / `title` / `source` / `score` / `snippet`），不重复检索、不与实际证据不一致。
+- **MCP Server 3 个工具**：`med_search_knowledge`、`med_get_session_record`、`med_list_patient_sessions`；默认关闭，HTTP 传输复用 API Key 认证，stdio 无认证主体时 fail closed。
+- **可观测**：LLM 指标 `med_qa_llm_request_duration_seconds` / `med_qa_llm_tokens_total` / `med_qa_llm_usage_missing_total`；后台作业运行账本与停摆告警；冷库规模指标；Prometheus 规则与 Alertmanager 路由见 [`deploy/`](./deploy)。
+- **会话生命周期治理**：陈旧会话自动归档、冷归档导出与校验和认证、热分表清理、误归档搬回、孤儿冷副本回收、审计日志保留裁剪；五个后台作业默认全部关闭且 `dry-run=true`。
 
 ---
 
 ## 目录
 
+- [亮点](#亮点)
 - [核心定位](#核心定位)
 - [架构图](#架构图)
 - [技术栈与组件选型](#技术栈与组件选型)
 - [模块结构](#模块结构)
 - [统一存储对接规范](#统一存储对接规范)
 - [API 一览](#api-一览)
+- [RAG 管线](#rag-管线)
 - [MCP 工具](#mcp-工具)
+- [会话生命周期与后台作业](#会话生命周期与后台作业)
 - [错误码](#错误码)
 - [环境变量](#环境变量)
 - [快速开始](#快速开始)
 - [测试与覆盖率](#测试与覆盖率)
-- [指标](#指标)
+- [指标与告警](#指标与告警)
 - [CI/CD](#cicd)
 - [部署](#部署)
+- [设计取舍与已知限制](#设计取舍与已知限制)
 - [迭代进度](#迭代进度)
 - [License](#license)
 
@@ -47,10 +67,11 @@
 
 | 维度 | 说明 |
 |---|---|
-| 角色 | AI 问诊问答后端（面向患者 / 医生的工作系统） |
-| 存储底座 | 复用同一套医疗会话存储规范（Redis 键、MySQL 16 分表、Protobuf） |
-| 能力 | SSE 流式问诊、RAG 医疗知识检索、患者归属与科室权限、操作审计、隐私脱敏、限流 |
-| 技术路线 | **全面使用成熟商业化 / 主流开源组件**，不重复造底层轮子 |
+| 角色 | AI 问诊问答后端（面向患者 / 医生的工作系统），附带 `web/` 聊天端与 MCP Server |
+| 存储底座 | 统一医疗会话存储规范（Redis 键、MySQL 16 分表、Protobuf），与 [`medmemory`](https://github.com/xxinjie21/medmemory) 互通 |
+| 能力 | SSE 流式问诊与引用来源、混合 RAG 检索、患者归属与科室权限、操作审计、隐私脱敏、限流 |
+| 运维能力 | Actuator 健康探针、Prometheus 指标、告警推送、后台作业运行账本、冷热分层治理 |
+| 技术路线 | **全面使用成熟商业 / 主流开源组件**，不重复造底层轮子；只写业务集成与必要守卫 |
 
 ---
 
@@ -58,37 +79,47 @@
 
 ```mermaid
 flowchart TB
-    subgraph Client["调用方"]
-        WEB["患者 / 医生工作台<br/>Swagger UI"]
+    subgraph Callers["调用方"]
+        WEBUI["Vue 3 聊天端<br/>web/"]
+        API["患者 / 医生工作台<br/>Swagger UI"]
+        MCPC["MCP 客户端 / Agent"]
     end
 
-    subgraph App["springai-med-qa (Spring Boot 4.1.1 / Java 21)"]
+    subgraph App["springai-med-qa（Spring Boot 4.1.1 / Java 21）"]
         FILTER["ApiKeyAuthFilter<br/>X-API-Key 认证"]
         INTERCEPTOR["DeptScopeInterceptor<br/>@RequireDept 科室权限"]
         RATELIMIT["RateLimitAspect<br/>Redisson RRateLimiter"]
         AUDIT["AuditAspect<br/>@MedAudit 审计"]
-        CTRL["Controller 层<br/>Chat / Session / RagAdmin"]
-        SVC["Service 层<br/>ChatStreamService / MedChatSessionService"]
-        MEM["Memory 层<br/>MedChatMemoryRepository (双层读写)"]
-        RAG["RAG 层<br/>MedDocumentService / MedRetrievalService<br/>MedRagAdvisorFactory"]
+        CTRL["Controller 层<br/>Chat / Session / RagAdmin / AuditLog"]
+        MCP["MCP 层<br/>MedMcpTools（默认关闭）"]
+        SVC["Service 层<br/>ChatStreamService / MedChatSessionService<br/>MedTranscriptService / 后台作业"]
+        MEM["Memory 层<br/>MedChatMemoryRepository（双层读写）"]
+        RAG["RAG 层<br/>MedRetrievalService / MedLexicalFusion(RRF)<br/>MedRagAdvisorFactory"]
+        METRICS["指标与告警<br/>MedChatModelMetrics / MedJobRunLedger<br/>MedColdStoreMetrics / alert"]
     end
 
     subgraph AI["Spring AI 2.0.1"]
-        CC["ChatClient + QuestionAnswerAdvisor"]
+        CC["ChatClient + QuestionAnswerAdvisor<br/>+ MedSourceCapturingAdvisor"]
         EM["EmbeddingModel<br/>OpenAI 兼容"]
-        VS["PgVectorStore<br/>pgvector HNSW / COSINE"]
+        VS["PgVectorStore<br/>HNSW / COSINE"]
         CM["MessageWindowChatMemory"]
     end
 
     subgraph Store["存储"]
-        REDIS[("Redis<br/>med:chat:{tenant}:{dept}:{session}<br/>缓存 / 锁 / 限流")]
-        PG[("PostgreSQL + pgvector<br/>med_document_vector")]
-        MYSQL[("MySQL 8<br/>ShardingSphere-JDBC<br/>med_message_{0..15}<br/>med_session / med_audit_log")]
+        REDIS[("Redis 7<br/>med:chat:{tenant}:{dept}:{session}<br/>缓存 / 锁 / 限流 / 告警去重")]
+        PG[("PostgreSQL 16 + pgvector<br/>med_document_vector")]
+        MYSQL[("MySQL 8<br/>ShardingSphere-JDBC<br/>med_message_{0..15}<br/>med_session / med_audit_log / 冷表")]
     end
 
     LLM["外部 LLM / Embedding 网关<br/>OpenAI 兼容 API"]
+    PROM["Prometheus / Alertmanager"]
 
-    WEB --> FILTER --> INTERCEPTOR --> RATELIMIT --> AUDIT --> CTRL
+    WEBUI --> FILTER
+    API --> FILTER
+    MCPC --> FILTER
+    FILTER --> INTERCEPTOR --> RATELIMIT --> AUDIT --> CTRL
+    FILTER --> MCP
+    MCP --> SVC
     CTRL --> SVC
     SVC --> CC
     SVC --> MEM
@@ -96,18 +127,21 @@ flowchart TB
     CC --> RAG
     RAG --> VS
     RAG --> EM --> LLM
-    CC -.流式 SSE.-> LLM
+    RAG -->|"关键词通道：SQL + 词覆盖打分"| PG
+    CC -. 流式 SSE .-> LLM
     MEM --> REDIS
     MEM --> MYSQL
     VS --> PG
+    METRICS -. /actuator/prometheus .-> PROM
 ```
 
 **请求链路要点**
 
 1. 认证（`ApiKeyAuthFilter`）→ 科室权限（`@RequireDept`）→ 限流（`@RateLimit`）→ 审计（`@MedAudit`），四道横切关注点全部由框架机制（Filter / HandlerInterceptor / AOP）承载；
-2. 问诊走 `ChatClient` + `QuestionAnswerAdvisor`，上下文由 `MessageWindowChatMemory` 提供，短期记忆经自定义 `ChatMemoryRepository` 落到双层存储；
-3. RAG 只做向量相似度检索 + `tenant_id / dept_id / patient_id` 三个 TAG 过滤，**不解析文本、不抽取实体**；
-4. MySQL 是真相源，Redis 是缓存窗口；缓存读失败降级为 miss（回源 MySQL），缓存写/删失败必须上抛。
+2. 问诊走 `ChatClient` + `QuestionAnswerAdvisor`，上下文由 `MessageWindowChatMemory` 提供，短期记忆经 `MedChatMemoryRepository` 落到「Redis 窗口 + MySQL 分表」双层存储；
+3. RAG 先由官方 `PgVectorStore` 做带 `tenant_id / dept_id / patient_id` 过滤的向量检索，再可选地融合关键词通道（RRF）；不会通过解析问题或文档正文来决定可见范围；
+4. MySQL 是真相源，Redis 是有界缓存窗口；缓存读失败降级为 miss（回源 MySQL），缓存写 / 删失败上抛；
+5. 流式问诊的 tenant / dept / patient 只取自认证身份（`MedPrincipal`），请求体里的同名字段只是可选的一致性声明。
 
 ---
 
@@ -115,18 +149,20 @@ flowchart TB
 
 | 能力 | 组件 | 说明 |
 |---|---|---|
-| 基础框架 | Spring Boot 4.1.1 | Web / IOC / AOP / 优雅停机 |
-| AI 调用与流式 | Spring AI 2.0.1 | `ChatClient`、SSE 流式、`EmbeddingModel` |
-| 向量存储与 RAG | Spring AI `PgVectorStore` + `QuestionAnswerAdvisor` | PostgreSQL + pgvector，HNSW + COSINE 相似度检索，元数据 JSONPath 过滤 |
+| 基础框架 | Spring Boot 4.1.1 | Web / IoC / AOP / 优雅停机 |
+| AI 调用与流式 | Spring AI 2.0.1 | `ChatClient`、SSE 流式、`EmbeddingModel`、`QuestionAnswerAdvisor` |
+| 向量存储与 RAG | Spring AI `PgVectorStore` + 自建关键词通道 + RRF | PostgreSQL 16 + pgvector，HNSW + COSINE；元数据 JSONPath 过滤 |
 | MySQL 分表 | ShardingSphere-JDBC 5.5.2 | 仅自写 `crc32(session_id) % 16` 分片算法插件，路由交给框架 |
-| 分布式锁 / 限流 | Redisson 3.45.1（`RLock` / `RRateLimiter`） | 会话并发锁（看门狗续期）、注解式限流 |
-| ORM / 迁移 | MyBatis 3.0.4 + Flyway | 数据访问与版本化建表（V1–V3） |
+| 分布式锁 / 限流 | Redisson 3.45.1（`RLock` / `RRateLimiter`） | 会话并发锁（看门狗续期）、注解式限流、告警去重 |
+| ORM / 迁移 | MyBatis Spring Boot Starter 4.0.0 + Flyway | 数据访问与版本化建表（V1–V7） |
 | 序列化 | Protobuf 4.29.3 | 跨语言统一会话协议，二进制落库 |
 | 脱敏 | Hutool `DesensitizedUtil` 5.8.37 | 身份证 / 手机号 / 病历号字段掩码（Jackson 注解触发） |
 | 接口文档 | SpringDoc OpenAPI 2.8.5 | Swagger UI，chat / session / rag 三组分组 |
+| MCP Server | Spring AI MCP server webmvc starter 2.0.1 | `@McpTool` 注解声明，复用现有端口 |
 | 健康检查 | Spring Boot Actuator | `/actuator/health`（含 MySQL/Redis 分组件探针）+ `/actuator/info` 版本矩阵，K8s liveness/readiness 探针组 |
 | 指标与告警 | Micrometer + Prometheus + Alertmanager | `/actuator/prometheus` 抓取端点；`com.med.qa.alert` 推送告警（日志 + `med_qa_alert_total`），规则与路由见 `deploy/` |
-| 测试 | JUnit 5 + Mockito + H2 + Testcontainers | 单测离线全绿；集成测试在无 Docker 时自动跳过 |
+| 聊天前端 | Vue 3 + Vite | `web/` 最小聊天界面，对接 SSE 与 `sources` 事件 |
+| 测试 | JUnit 5 + Mockito + H2 + Testcontainers 1.21.4 | 单测离线全绿；集成测试在无 Docker 时自动跳过 |
 | 覆盖率 | JaCoCo 0.8.13 | 绑定 `verify` 阶段，报告上传为 CI 产物；`check` 门禁低于阈值即构建失败 |
 
 ---
@@ -139,17 +175,19 @@ src/main/java/com/med/qa/
 │   └── ratelimit/     # @RateLimit 注解 + Redisson RRateLimiter 切面
 ├── config/            # Redis/Redisson/VectorStore/Embedding/ChatMemory/Security/OpenAPI 等装配
 ├── domain/            # 实体 ChatMessageDO/ChatSessionDO/AuditLogDO + RoleType/SessionStatus/AuditOutcome
+├── job/               # 后台作业运行账本 MedJobRunLedger + 冷库规模指标 MedColdStoreMetrics
 ├── memory/            # 官方 ChatMemory 仓储桥接 + 双层读写 + 缓存 + 锁 + 分片算法 + Protobuf 编解码
-├── rag/               # 文档入库、标签过滤检索、QuestionAnswerAdvisor 工厂
+├── metrics/           # MedChatModelMetrics：LLM 耗时与 token 指标
+├── rag/               # 文档入库、标签过滤检索、关键词通道、RRF 融合、引用捕获、金标评测
 ├── mapper/            # MyBatis Mapper（走 ShardingSphere 数据源）+ TypeHandler
-├── service/           # 业务编排：ChatStreamService / MedChatSessionService / AuditService
-├── security/          # ApiKeyAuthFilter、PatientAccessGuard、@RequireDept 科室注解权限
+├── service/           # 问诊流、会话生命周期、冷归档/清理/搬回/回收、轨迹读取、审计
+├── security/          # ApiKeyAuthFilter、PatientAccessGuard、RequestIdentityGuard、@RequireDept
 ├── audit/             # @MedAudit 注解 + AOP 切面 + 审计落库
 ├── privacy/           # @Desensitize 注解 + Jackson 序列化器 + MaskType
 ├── actuator/          # MedStorageHealthIndicator（MySQL/Redis 探针）+ MedComponentInfoContributor（版本矩阵）
 ├── alert/             # 告警链路：存储监控 → 策略/去重 → 日志 + Micrometer 双 sink
+├── mcp/               # MedMcpTools：知识检索与会诊记录查询共 3 个 MCP 工具
 ├── controller/        # REST / SSE 接口层 + DTO
-├── mcp/               # MCP Server 工具（知识检索 / 患者会诊记录查询）
 └── MedQaApplication.java
 
 src/main/resources/
@@ -157,19 +195,20 @@ src/main/resources/
 ├── application-dev.yml / -prod.yml
 ├── sharding/med-sharding.yaml  # ShardingSphere 分片规则（SHARDING + SINGLE）
 ├── mapper/*.xml                # MyBatis SQL
-├── db/migration/               # Flyway V1–V3 建表脚本
+├── db/migration/               # Flyway V1–V7 建表与索引脚本
 └── META-INF/services/...       # 分片算法 SPI 注册
 
-docs/                            # 部署手册等运维文档
-docker/mysql/init/               # Compose MySQL 初始化脚本（建库 + 最小权限账号）
-deploy/prometheus/               # Prometheus 抓取配置 + 告警规则
-deploy/alertmanager/             # Alertmanager 路由与抑制规则
-scripts/verify-docker-build.sh   # 真实镜像构建验证
+web/                            # Vue 3 + Vite 聊天端（npm run dev / build），说明见 web/README.md
+docs/                           # 部署手册（DEPLOYMENT.md）、RAG 检索评估说明（评测.md）
+docker/mysql/init/              # Compose MySQL 初始化脚本（建库 + 最小权限账号）
+deploy/prometheus/              # Prometheus 抓取配置 + 告警规则
+deploy/alertmanager/            # Alertmanager 路由与抑制规则
+scripts/verify-docker-build.sh  # 真实镜像构建验证
 ```
 
 ---
 
-## 统一存储对接规范（与 med-langchain-memory 互通）
+## 统一存储对接规范
 
 | 项 | 规则 |
 |---|---|
@@ -179,13 +218,13 @@ scripts/verify-docker-build.sh   # 真实镜像构建验证
 | 角色枚举 | `PATIENT=0` / `DOCTOR=1` / `ASSISTANT=2` / `SYSTEM=3` |
 | 序列化 | Protobuf（`med_session.proto`，跨语言统一协议）落库；API 层 DTO 用 JSON |
 
-由此保证：两套系统写入的会话数据可互读互迁，字段、键、分表路由、编码完全一致。
+由此保证：本服务与 [`medmemory`](https://github.com/xxinjie21/medmemory) 写入的会话数据可互读互迁，字段、键、分表路由、编码完全一致。
 
 ---
 
 ## API 一览
 
-所有接口均需请求头 `X-API-Key`（默认，可由 `MED_SECURITY_HEADER` 覆盖）。
+除 `/actuator/**`（健康检查与指标）外，其余业务接口均需请求头 `X-API-Key`（默认，可由 `MED_SECURITY_HEADER` 覆盖）。
 Swagger UI：`http://localhost:8080/swagger-ui.html` ｜ OpenAPI 文档：`/v3/api-docs`。
 
 | 方法 | 路径 | 说明 | 备注 |
@@ -290,27 +329,23 @@ pgvector 的元数据过滤由官方 `PgVectorFilterExpressionConverter` 生成 
 `503`（模型未配置）。原因很实际——`text/event-stream` 的响应协商渲染不了全局处理器的 JSON 信封，
 放过去只会变成一个语义不明的协商错误。跨组件契约由 `StreamingIdentityContractTest` 守住：
 它让真实的 API Key → principal → 控制器 → 服务 → 守卫整条链跑起来，断言请求体声明的他人身份会被拒绝、
-且身份缺省时到达会话层的是 **principal 的坐标**。审查报告里「1389 个测试全是单组件测试、抓不到
-『守卫没被调用』」正是这类缺陷的成因。
+且身份缺省时到达会话层的是 **principal 的坐标**。单组件测试察觉不到「守卫没被调用」，跨组件链测试可以。
 
 **这个契约测试当场查出了一个缺陷**（D41）：`ChatStreamService` 的注释承诺「没有 `ChatClient.Builder`
 时抛 `LLM_SERVICE_ERROR`」，但 Spring AI 的 builder bean 带一个**必需**的 `ChatModel` 参数，而
 `ObjectProvider.getIfAvailable()` **不会吞掉实例化失败**——于是「模型未配置」的部署拿到的是
 bean 创建栈 + `500`，而不是文档承诺的 503。修法是把 `BeansException` 与「返回 null」折叠成同一个
-业务错误（`resolveChatClientBuilder`）。这正是审查归纳的「注释承诺与代码实际行为相反」那一类缺陷，
-而它只有在测试真的驱动**真实** `ObjectProvider`（而不是 mock）时才暴露——mock 永远返回 null，
-所以 1389 个测试都没看到它。
+业务错误（`resolveChatClientBuilder`）。该缺陷只有在测试真的驱动**真实** `ObjectProvider`（而不是 mock）时才暴露——mock 永远返回 null，mock 链察觉不到它。
 
 #### RAG 管理端的授权来源（D42）
 
 `/api/rag/**` 三个端点（ingest / delete / search）的 tenant / dept / patient **同样取自 API Key**，
 请求体里的身份字段只是一致性声明，由同一个 `RequestIdentityGuard` 校验：缺省即按 principal 取值，
-与 principal 不一致即拒绝。改动前这三个端点把 body 里的 scope 当作权威，于是任何 STAFF Key 只要在
-JSON 里写上别人的 `deptId`，就能**跨科室读、写、甚至物理删除**别人的向量（2026-09-25 审查 P0-3）。
+与 principal 不一致即拒绝。这三个端点从不把 body 里的 scope 当作权威，STAFF Key 无法靠在 JSON 里填写别科室的 `deptId` 跨科室读、写或物理删除别人的向量。
 
 | 变更 | 原因 |
 |---|---|
-| 请求体的 tenant/dept/patient 由「权威」降级为「声明」 | 让请求体决定「谁能看到什么」是 P0-3 的成因；现在 scope 只能来自认证身份 |
+| 请求体的 tenant/dept/patient 由「权威」降级为「声明」 | 不能让请求体决定「谁能看到什么」；现在 scope 只能来自认证身份 |
 | 删除不再支持 `ids` | 过滤语言只作用于 metadata JSON，id 是独立列，因此「这批 id **且** 属于我的 scope」无法表达成一个过滤表达式；而无 scope 谓词的 `VectorStore#delete(List)` 永远做不成 scope 安全。**删掉这个原语，而不是给它加守卫** |
 | 部门级删除必须 `confirmDepartmentWide=true` | 部门级 scope 会连该科室的共享指南一起删掉，之后该科室的每次问诊都在缺少诊疗规范的语料上作答。破坏性动作要显式确认 |
 | 控制器自己再判一次 STAFF | `MED_SECURITY_DEPT_SCOPE_ENABLED=false` 会让 `@RequireDept` 拦截器整体跳过，而认证过滤器仍在工作；补一次角色判断让这个面自己 fail closed |
@@ -884,6 +919,87 @@ D56 把这两个方法接进调用链，且只补读、不新增任何写、删�
 
 ---
 
+## RAG 管线
+
+```
+入库：文档原文 + tenant_id / dept_id / patient_id 标签
+        │  metadata-mode=NONE：只嵌入正文，标签不进向量
+        ▼
+检索：PgVectorStore 稠密召回 ─┐
+      关键词通道（同表 SQL）  ─┴─► RRF 融合（k=60）─► 作用域复核（fail closed）
+        │
+        ▼
+生成：QuestionAnswerAdvisor 把命中证据拼进提示词
+        │  MedSourceCapturingAdvisor 读回同一批文档 → SSE sources
+        ▼
+评估：252 例 golden set + 聚合质量门禁
+```
+
+### 1. 入库与隔离
+
+- `POST /api/rag/documents/ingest` 仅 STAFF 可调。文档按原文入库，不切分、不做文本归一化、不抽取实体；可见范围只由入库时写入的 `tenant_id / dept_id / patient_id` 元数据标签决定。
+- `spring.ai.openai.embedding.metadata-mode` 固定为 `NONE`：只把正文送进 embedding，隔离标签留在元数据里供 JSONPath 谓词过滤。该值刻意不做成环境变量，且 `EmbeddingModelConfig` 在属性缺失时回落到 `NONE`，而不是 Spring AI 的默认值 `EMBED`（详见「检索元数据不进入向量文本（D45）」）。
+- 过滤谓词由 `MedRetrievalFilters` 从 `MedDocumentScope` 生成；检索结果返回后，`MedRetrievalService#enforceScope` 会逐条复核标签，发现任何越权文档即以 `INTERNAL_ERROR` 中止检索，而不是静默丢弃。
+- 向量表与 HNSW / COSINE 索引由官方 `PgVectorStore` 懒建；连接池由 `MedPgVectorJdbc` 自持且**不是** DataSource Bean。向量列宽度由 `MED_EMBEDDING_DIMENSIONS`（默认 1536）决定，必须与 embedding 模型一致。
+- 安全护栏：`topK` 默认 4、上限 50；`similarityThreshold` 默认 0.0（接受全部）；查询文本长度上限 1000；入库单批 25 篇、单次最多 500 篇、单篇正文上限 20000 字符。
+
+### 2. 混合检索与 RRF
+
+| 通道 | 实现 | 说明 |
+|---|---|---|
+| 稠密向量 | 官方 `PgVectorStore` + 配置的 `EmbeddingModel` | 余弦相似度、Top-K、JSONPath 过滤由官方 store 在 PostgreSQL 内完成 |
+| 关键词 | `MedPgVectorKeywordSearch` | 直接查同一张向量表的 `id / content / metadata`；SQL 只带隔离谓词并 `LIMIT 1000` 防全表扫描；读出行再过一遍 `MedRetrievalFilters` 与 `MedMetadataFilter` |
+| 融合 | `MedLexicalFusion` → `MedDocumentRankFusion` / `ReciprocalRankFusion` | `score(d) = Σ 1 / (k + rankᵢ(d))`，`k` 来自 `med.retrieval.hybrid.rrf-k`（默认 60）；按文档 id 去重后排序并截断到 `topK` |
+
+- 关键词通道的切词由 `MedQueryTokenizer` 完成：中文按字符二元组（单字成组时取单字），拉丁文与数字连续串转小写，标点与空白作分隔符；打分是「命中的问题词数 / 问题词总数」的覆盖比例，零命中不返回，同分按文档 id 升序。
+- **关键词通道不是 BM25**：没有倒排索引、没有 IDF、没有词频饱和，也不维护第二份关键词索引。它只是当前语料规模下的词法召回增益，详见[设计取舍与已知限制](#设计取舍与已知限制)。
+- **回退语义**：`MED_RETRIEVAL_HYBRID_ENABLED=false`、没有关键词通道、关键词通道抛异常（如数据库不可用）、稠密结果为空、或关键词无命中时，都原样返回稠密结果；关键词通道是增益而不是依赖，不会让一次问诊失败。
+- **失败语义**：Embedding 失败映射为 `LLM_SERVICE_ERROR`，索引查询失败映射为 `STORAGE_ERROR`；检索不会在失败时降级为空列表（「没有证据」与「语料里确实没有」必须可区分）。
+
+### 3. 引用接地
+
+- `MedRagAdvisorFactory` 按问诊 scope 构造官方 `QuestionAnswerAdvisor`，复用生产的 `MedRetrievalService`（混合检索、Top-K、阈值与隔离都只有一套实现），再用 `MedSourceCapturingAdvisor` 装饰。
+- 官方 advisor 在 `before` 阶段完成检索并把证据写入 `ChatClientRequest` 上下文后，装饰器读取同一批 `Document` 并压缩为 `MedSourceReference`（`id` / `title` / `source` / `score` / `snippet`），不读库、不重排。
+- `ChatStreamService` 把引用列表作为 `ChatStreamEvent.SOURCES` 发出，控制器在首个 `message` 之前映射成 SSE `sources` 事件；没有命中时不发送该事件。
+
+### 4. 检索质量评估
+
+评估使用一份**冻结的 golden set**（`src/test/resources/rag/retrieval-baseline.json`，当前 **252 例，`version` 为 3**）和一份**冻结语料**（`RetrievalBaselineCorpus`，6 篇文档）。每条用例带 `source` 记录出处，可被追问「凭什么存在」。组件全部只做测量：
+
+| 用例断言 | 字段 | 防的回归 |
+|---|---|---|
+| 召回 | `expectedDocumentIds` + `minRecall` | 过滤条件吃掉本该返回的文档 |
+| 排序 | `expectedTopDocumentId` | 文档都在，但最相关的那条不在第一位 |
+| 隔离 | `forbiddenDocumentIds` | 不该出现的文档出现（跨患者 / 科室 / 租户泄漏） |
+
+`expectedDocumentIds` 为空是合法的**反向用例**：必须同时声明 `minRecall: 0.0` 与非空的 `forbiddenDocumentIds`，用于抓「标签过滤失效」。`MedRetrievalBaselineLoader` 拒绝未知字段并给出 JSON 路径；`MedRetrievalBaselineEvaluator` 把用例交给生产的 `MedRetrievalService` 执行，只比较文档 ID；用例问题文本不进入日志、报告或 `toString()`。
+
+**聚合门禁** `RetrievalQualityGate` 在离线门禁与真实 PostgreSQL + pgvector 集成评测中同时执行：
+
+| 指标 | 阈值 |
+|---|---|
+| mean recall | ≥ 0.99 |
+| MRR | ≥ 0.99 |
+| mean NDCG@10 | ≥ 0.99 |
+
+当前实测（无 Docker，`./mvnw verify` 中由 `MedRetrievalBaselineQualityGateTest` 与 `MedHybridRetrievalEvaluationTest` 输出）：
+
+| 场景 | 用例数 | mean Recall | MRR | mean NDCG@10 | 说明 |
+|---|---|---|---|---|---|
+| 离线门禁（冻结语料 + 确定性 embedding，纯向量 / 混合） | 252 | 1.0000 | 1.0000 | 1.0000 | 门禁阈值 0.99；引用命中率 0.8695，拒答率 1.0000 |
+| 带干扰文档：纯向量 → 混合 RRF | 252 | 1.0000 → 1.0000 | 0.9454 → 0.9690 | 0.9576 → 0.9774 | 关键词通道把无关干扰文档挡在排序之外 |
+| 真实 PostgreSQL + pgvector 集成评测 | 252 | 需 Docker | 需 Docker | 需 Docker | `MedRetrievalBaselineIntegrationTest`，由 CI `integration` job 执行 |
+
+```powershell
+# 离线检索测试（含 252 例门禁与混合检索对比；无需 Docker）
+.\mvnw.cmd "-Dtest=MedRetrievalBaseline*Test" test
+.\mvnw.cmd "-Dtest=MedHybridRetrievalEvaluationTest" test
+```
+
+> 评测使用确定性的 `DeterministicEmbeddingModel` 替身：相似度、Top-K、排序与过滤求值发生在真实 `PgVectorStore` / PostgreSQL（集成测试）或等价的余弦替身（离线测试）里，验证的是「检索、过滤、融合与排序链路」；它不代表真实 embedding 模型在真实语料上的语义质量，更换模型或语料后应重新评估。更完整说明见 [`docs/评测.md`](./docs/评测.md)。
+
+---
+
 ## MCP 工具
 
 除了 REST 接口，本服务还能作为 **MCP Server**（Model Context Protocol）把能力暴露给外部 AI 客户端 /
@@ -948,6 +1064,24 @@ stdio 传输没有 HTTP 请求，也就没有 API Key 可解析；工具在找�
 
 ---
 
+## 会话生命周期与后台作业
+
+会话从问诊到冷热分层，由五个后台作业 + 审计日志保留裁剪串起来。**默认全部关闭、`dry-run=true`**：启用能力仍只出报告，不会在未读报告前改动或删除任何临床数据；每个作业单独 `enabled` / `dry-run` 双开关，独立定时与 Redisson 锁。各作业的守卫、计数与守护测试细节见 API 一览下的 D47–D56 小节。
+
+| 作业 | 配置前缀 | 做什么 | 关键守卫 |
+|---|---|---|---|
+| 陈旧会话归档（D47） | `MED_SESSION_RETENTION_*` | 把超过空闲阈值无人触碰的 `ACTIVE` 会话置为 `ARCHIVED`，并驱逐其 Redis 窗口 | 归档条件写进同一条 UPDATE；会话锁叠加；不删任何消息 |
+| 冷归档导出与校验（D48） | `MED_SESSION_ARCHIVE_*` | 把已归档会话轨迹按 Protobuf 编码复制到非分片 `med_message_archive`，读回比对后再写 manifest（消息数 + SHA-256） | 冷副本必须先复现摘要；热轨迹只读；不删热行 |
+| 热分表清理（D50） | `MED_SESSION_PURGE_*` | 删除已认证冷副本对应的 16 分表热行（项目内唯一删临床数据的作业） | 冷副本先校验、热行再校验；`min-archived-age=7d` 冷静期；只删 `med_message` |
+| 误归档搬回（D51） | `POST /api/sessions/{id}/restore` | 把误归档会话搬回热层并退役其导出认证；7 天冷静期内可回退 | 冷副本必须可回退；搬回后清理归档关联 |
+| 孤儿冷副本回收（D52） | `MED_SESSION_RECLAIM_*` | 删除搬回后遗留、再无引用的冷副本 | 包含性校验：热轨迹必须包含冷副本全部消息；只删冷副本，不碰 manifest |
+| 审计日志保留裁剪（D55） | `MED_AUDIT_LOG_RETENTION_*` | 按保留期裁剪 `med_audit_log`，是审计表唯一的删除路径 | 保留期下限 90 天；无请求路径调用方；同样双开关 |
+
+- **运行账本（D53）**：每次运行记录「装配上下文 / 开始时间 / 结束时间 / 结果 / 跳过与拒绝计数 / 失败原因」；作业停摆（到点未跑）由 `MedJobRunLedger` 上报并触发告警。
+- **冷库规模（D54）**：`MedColdStoreMetrics` 上报冷库行数、字节与最老记录年龄，供容量趋势与回填进度判断；不发布审计表规模 gauge。
+
+---
+
 ## 错误码
 
 | Code | 含义 | 典型场景 |
@@ -991,6 +1125,9 @@ stdio 传输没有 HTTP 请求，也就没有 API Key 可解析；工具在找�
 | `MED_CHAT_MAX_MESSAGES` | `20` | 短期记忆窗口 |
 | `MED_CHAT_STREAM_HEARTBEAT` / `MED_CHAT_STREAM_TIMEOUT` | `15` / `120` | SSE 心跳与超时（秒） |
 | `MED_LOCK_WAIT_TIME` / `MED_LOCK_LEASE_TIME` / `MED_LOCK_WATCHDOG_TIMEOUT` | `3s` / `0s` / `30s` | 会话锁（lease 0 = 看门狗续期） |
+| `MED_SESSION_DEFAULT_PAGE_SIZE` / `MED_SESSION_MAX_PAGE_SIZE` | `20` / `100` | 会话列表缺省页大小与请求上限 |
+| `MED_SESSION_MAX_TITLE_LENGTH` | `200` | 会话标题长度上限（保护 `med_session` 的 `VARCHAR(255)` 列） |
+| `MED_SESSION_PURGE_MIN_ARCHIVED_AGE` | `7d` | 热分表清理的最小归档年龄：该窗口内 `restore` 仍可搬回，过期后只能经冷副本读取 |
 | `MED_SESSION_RETENTION_ENABLED` / `MED_SESSION_RETENTION_DRY_RUN` | `false` / `true` | 陈旧会话自动归档（默认关闭且只报告，见 D47） |
 | `MED_SESSION_ARCHIVE_ENABLED` / `MED_SESSION_ARCHIVE_DRY_RUN` | `false` / `true` | 已归档会话轨迹冷归档导出（默认关闭且只报告，见 D48） |
 | `MED_SESSION_PURGE_ENABLED` / `MED_SESSION_PURGE_DRY_RUN` | `false` / `true` | 已认证冷副本的热分表清理（默认关闭、只报告、且有 7 天冷静期，见 D50） |
@@ -1007,10 +1144,16 @@ stdio 传输没有 HTTP 请求，也就没有 API Key 可解析；工具在找�
 | `MED_PGVECTOR_POOL_SIZE` / `MED_PGVECTOR_CONNECTION_TIMEOUT_MS` / `MED_PGVECTOR_INITIALIZE_SCHEMA` | `4` / `3000` / `true` | 连接池大小、连接超时与建表开关 |
 | `MED_RAG_TOP_K` / `MED_RAG_MAX_TOP_K` / `MED_RAG_SIMILARITY_THRESHOLD` | `4` / `50` / `0.0` | 检索参数 |
 | `MED_RAG_INGEST_BATCH_SIZE` / `MED_RAG_INGEST_MAX_DOCUMENTS` | `25` / `500` | 入库上限 |
+| `MED_RAG_INGEST_MAX_CONTENT_LENGTH` | `20000` | 单篇正文字符上限 |
+| `MED_RAG_MAX_QUERY_LENGTH` | `1000` | 检索问题文本字符上限 |
+| `MED_RAG_ADVISOR_ORDER` | `1` | RAG 顾问在顾问链中的顺序 |
+| `MED_RETRIEVAL_HYBRID_ENABLED` / `MED_RETRIEVAL_HYBRID_RRF_K` | `true` / `60` | 混合检索开关与 RRF 平滑常数；关键词通道无命中或异常时退回纯向量 |
 | `MED_MCP_ENABLED` | `false` | MCP Server 总开关；默认关闭，打开后复用现有端口（见「MCP 工具」） |
 | `MED_MCP_PROTOCOL` / `MED_MCP_ENDPOINT` | `STREAMABLE` / `/mcp` | MCP 传输协议与 HTTP 端点 |
+| `MED_MCP_SSE_ENDPOINT` / `MED_MCP_SSE_MESSAGE_ENDPOINT` | `/sse` / `/mcp/message` | SSE 传输的两个端点（旧传输，2.0 已标记 deprecated） |
 | `MED_MCP_STDIO` | `false` | stdio 传输；无 HTTP 认证主体，工具会 fail closed |
 | `MED_MCP_NAME` / `MED_MCP_VERSION` | `springai-med-qa` / `1.0.0` | MCP server 自报的名字与版本 |
+| `MED_MCP_INSTRUCTIONS` | 内置说明 | MCP server 向客户端描述自身能力的指令文本 |
 | `MED_ALERT_ENABLED` | `true` | 告警链路总开关（`false` 时不注册任何告警 Bean） |
 | `MED_ALERT_CHECK_INTERVAL` / `MED_ALERT_INITIAL_DELAY` | `60s` / `30s` | 存储探针轮询间隔与启动宽限期 |
 | `MED_ALERT_COOLDOWN` | `10m` | 同一 `code:component` 指纹的抑制窗口（`0` 关闭去重） |
@@ -1055,6 +1198,18 @@ docker compose up -d redis pgvector
 > 单测使用 H2 内存库与 Mockito 替身，无需任何中间件即可全绿；
 > Testcontainers 集成测试在无 Docker 守护时自动跳过。
 
+### 方式三：Vue 聊天端（可选）
+
+后端在 8080，前端在 `web/`（Vue 3 + Vite，开发服务器默认 5173，`/api` 代理到 8080）：
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+界面填写 API Key、租户、科室、患者后即可新建会话、流式问诊并查看引用来源；构建产物在 `web/dist/`。说明见 [`web/README.md`](./web/README.md)。
+
 ### 首次体验（可选）
 
 ```bash
@@ -1077,11 +1232,12 @@ curl -N -X POST http://localhost:8080/api/chat/stream \
 |---|---|
 | 单测 | JUnit 5 + Mockito，外部依赖全部 mock 或 H2 替身，`mvn test` 离线全绿 |
 | 构建类守护测试 | 解析 `pom.xml` / `Dockerfile` / `docker-compose.yml` / `.github/workflows/*.yml` 断言关键契约 |
-| 跨组件契约测试 | 断言**组件之间**真的接上了，而不是只测单个组件：`ApplicationProfileContractTest`（按 profile 优先级绑定实际生效的配置值，D40）、`StreamingIdentityContractTest`（真实 API Key → principal → 控制器 → 服务 → 守卫整条链，D41）、`RagAdminAuthorizationContractTest`（同一套链路在 `/api/rag/**` 上重跑一遍，D42）、`EmbeddingMetadataContractTest`（绑定生效的 `metadata-mode` 并用真实 Spring AI formatter 演示标签是否进向量，D45）、`ChatSessionMapperRetentionShardingTest`（真实 DDL 下验证归档语句自身携带陈旧谓词，D47）、`SessionArchiveMapperShardingTest`（真实 DDL 下验证冷归档的候选查询、幂等拷贝与 BLOB 逐字节往返，D48）、`SessionPurgeMapperShardingTest`（真实 DDL 下验证候选查询四条谓词缺一不可、`markPurged` 的 CAS 语义与「只删一个会话的一个分片、不碰冷表」，D50）。2026-09-25 的审查发现「1389 个全绿测试漏掉 3 个 P0」的根因就是缺这一层 |
-| 集成测试 | `src/test/java/com/med/qa/integration`：Testcontainers 拉起真实 MySQL + Redis Stack 跑通存储/锁链路（D30），拉起 PostgreSQL + pgvector 跑通 RAG 标签检索链路（D36）与检索质量基线（D39） |
+| 跨组件契约测试 | 断言**组件之间**真的接上了，而不是只测单个组件：`ApplicationProfileContractTest`（按 profile 优先级绑定实际生效的配置值，D40）、`StreamingIdentityContractTest`（真实 API Key → principal → 控制器 → 服务 → 守卫整条链，D41）、`RagAdminAuthorizationContractTest`（同一套链路在 `/api/rag/**` 上重跑一遍，D42）、`EmbeddingMetadataContractTest`（绑定生效的 `metadata-mode` 并用真实 Spring AI formatter 演示标签是否进向量，D45）、`ChatSessionMapperRetentionShardingTest`（真实 DDL 下验证归档语句自身携带陈旧谓词，D47）、`SessionArchiveMapperShardingTest`（真实 DDL 下验证冷归档的候选查询、幂等拷贝与 BLOB 逐字节往返，D48）、`SessionPurgeMapperShardingTest`（真实 DDL 下验证候选查询四条谓词缺一不可、`markPurged` 的 CAS 语义与「只删一个会话的一个分片、不碰冷表」，D50）。 |
+| 集成测试 | `src/test/java/com/med/qa/integration`：Testcontainers 拉起真实 MySQL 8.0.36 + Redis 7-alpine 跑通存储/锁链路（D30），拉起 PostgreSQL 16 + pgvector 跑通 RAG 标签检索链路（D36）与检索质量基线（D39） |
 | 集成测试跳过开关 | 无 Docker 时默认整类禁用（本地便利）；一旦声明 Docker 必需则改为**硬失败**，见下表 |
 | 覆盖率 | JaCoCo 绑定 `verify`，报告位于 `target/site/jacoco/index.html` |
 | 覆盖率门禁 | `jacoco-coverage-gate` 执行（`verify` 阶段，`haltOnFailure`）：指令 ≥ 90%、分支 ≥ 80%、行 ≥ 90%，阈值以 `jacoco.min.*` 属性声明；不达标直接 BUILD FAILURE，CI 无法合入 |
+| 本次实测 | `./mvnw verify` 实测 `Tests run: 2096, Failures: 0, Errors: 0, Skipped: 35`（35 个为需要 Docker 的 Testcontainers 集成用例）；JaCoCo 指令 95.12%、分支 86.41%、行 95.72% |
 
 ```bash
 ./mvnw clean verify          # 全量单测 + 覆盖率报告 + 门禁校验
@@ -1151,7 +1307,7 @@ D39 把这件事变成 CI 里会失败的断言：一份**冻结的金标问题�
 
 ---
 
-## 指标
+## 指标与告警
 
 `/actuator/prometheus` 暴露 Micrometer 计量，公共标签 `application` 由 `application.yml` 统一附加。除 Boot 自带的 HTTP / JVM / 连接池指标外，LLM 调用由 `MedChatModelMetrics` 记录：
 
@@ -1176,6 +1332,22 @@ histogram_quantile(0.95, sum by (le, outcome) (rate(med_qa_llm_request_duration_
 
 `med_qa_llm_usage_missing_total` 持续增长说明模型端没有回传 usage（例如 OpenAI 兼容接口未开启流式 usage），此时 token 指标只会偏低而不是报错，需要检查 provider 的流式选项。
 
+### 告警链路与作业账本
+
+除 Boot 自带指标外，还有三组自建计量：
+
+| 指标（Prometheus 名） | 类型 | 标签 | 含义 |
+|---|---|---|---|
+| `med_qa_alert_total` | counter | `code`、`severity` | 存储/连接层告警事件，供 Prometheus 规则做「事件」告警 |
+| `med_qa_alert_last_epoch_seconds` | gauge | `code` | 该告警最近一次触发时间，供规则判断是否已恢复 |
+| `med_qa_job_last_run_epoch_seconds` / `med_qa_job_last_success_epoch_seconds` | gauge | `component` | 后台作业最近一次运行 / 成功时间，配合 `med_qa_job_expected_interval_seconds` 判断作业是否停摆 |
+| `med_qa_job_runs_total` | counter | `component`、`outcome` | 按 `COMPLETED` / `SKIPPED_LOCK_HELD` / `FAILED` 计数的运行次数 |
+| `med_qa_cold_store_rows` / `med_qa_cold_store_oldest_row_age_seconds` / `med_qa_cold_store_reclaim_backlog` | gauge | `component` | 冷库规模、最老记录年龄与待回收孤儿副本积压，供容量趋势判断 |
+
+- **告警链路**：`MedAlertEventPublisher`（`@Scheduled` 轮询存储探针）→ `MedAlertEvaluator`（`MedAlertPolicy` / `AlertCode` / `AlertSeverity` 判定与去重）→ `MedAlertSink` 双投递（日志 + Micrometer `med_qa_alert_total`），`MedAlertNotifier` 做投递顺序与上下文整理；告警去重按（code, component）指纹用 Redisson TTL map 抑制。规则与路由在 [`deploy/prometheus`](./deploy/prometheus/med-qa-alerts.yml) 与 [`deploy/alertmanager`](./deploy/alertmanager/alertmanager.yml)。
+- **作业账本**：`MedJobRunLedger` 用「发布数据缺失」而不是「发布事件」发现停摆：作业到点未跑，时间戳 gauge 不再刷新，规则据此告警；它不替代作业自身的失败告警。
+- **冷库指标**：`MedColdStoreMetrics` 只在对应作业被启用时装配，刻意不发布审计表规模 gauge。
+
 ---
 
 ## CI/CD
@@ -1183,7 +1355,7 @@ histogram_quantile(0.95, sum by (le, outcome) (rate(med_qa_llm_request_duration_
 | Workflow | 触发 | 动作 |
 |---|---|---|
 | `ci.yml` / `verify` job | push / PR 到 `main` | Temurin JDK 21 + Maven 缓存 → `./mvnw verify` → 上传 JaCoCo 与 Surefire 报告 |
-| `ci.yml` / `integration` job | push / PR 到 `main` | Temurin JDK 21 + 中间件镜像层缓存 → `MED_TEST_INTEGRATION_REQUIRED=true` 下只跑 `com.med.qa.integration.*IntegrationTest`（真实 MySQL 8.0 + Redis Stack + pgvector），失败即阻断 |
+| `ci.yml` / `integration` job | push / PR 到 `main` | Temurin JDK 21 + 中间件镜像层缓存 → `MED_TEST_INTEGRATION_REQUIRED=true` 下只跑 `com.med.qa.integration.*IntegrationTest`（真实 MySQL 8.0.36 + Redis 7-alpine + pgvector pg16），失败即阻断 |
 | `docker-publish.yml` | push tag `v*` / 手动 `workflow_dispatch` | 容器内多阶段构建 → 登录 GHCR → 推送镜像 `ghcr.io/xxinjie21/springai-med-qa` |
 
 集成阶段有三道互相独立的锁，专门堵住「静默跳过」：① 环境变量把「没有 Docker」变成硬失败；② `-Dtest` 限定 + `failIfNoSpecifiedTests` / `failIfNoTests`，测试类被改名或删掉时直接失败；③ runner 用 `ubuntu-latest`，自带 Docker 守护进程。中间件镜像用 `docker save` / `docker load` 归档并走 `actions/cache` 复用镜像层，缓存键里写死了 `mysql-8.0.36` 与 `redis-7-alpine`——镜像 tag 变了而缓存键没变，守护测试会失败。
@@ -1210,6 +1382,27 @@ histogram_quantile(0.95, sum by (le, outcome) (rate(med_qa_llm_request_duration_
 
 **构建验证**：`scripts/verify-docker-build.sh` 执行一次真实 `docker build` 并断言 OCI 标签、非 root 用户、
 分层布局与入口类，无 Docker 守护时自动跳过。
+
+---
+
+## 设计取舍与已知限制
+
+### 设计取舍
+
+- **不自研底层组件**：向量库、缓存、分表、锁、限流、协议序列化、API 文档、MCP 协议全部复用成熟商业 / 主流开源组件，本仓库只写业务集成与必要守卫（Filter / 拦截器 / AOP / 切面 / 工厂）。
+- **失败不静默降级**：缓存读失败降级为 miss（MySQL 是真相源），但锁、限流、检索、写路径失败必须上抛；「没有证据」与「系统故障」必须可区分。
+- **隔离只在标签层**：可见范围由 `tenant_id / dept_id / patient_id` 元数据标签 + JSONPath 谓词决定，不解析问题或文档正文来判断归属。
+
+### 已知限制
+
+- **关键词通道不是 BM25**：当前词法通道是同表 SQL 词覆盖打分 + RRF 融合，没有倒排索引、IDF 与词频饱和，也不维护第二份关键词索引；在更大语料或强词法召回场景下，其召回上限需要重新评估。
+- **集成测试需要 Docker**：35 个 Testcontainers / 真实中间件用例在无 Docker 的环境跳过；离线套件与金标门禁每次构建都跑，但真实 MySQL / Redis / PostgreSQL + pgvector 上的行为由 CI `integration` job 与本机有 Docker 时的 `verify` 覆盖。
+- **未做 cross-encoder 重排**：检索排序目前只依赖 embedding 向量相似度 + RRF，没有独立的二次相关性打分模型；Top-K 内的排序质量受所选 embedding 模型限制。
+- **离线评测不代表真实语义质量**：离线门禁使用确定性 embedding 替身，验证的是检索、过滤、融合与排序链路；更换 embedding 模型、替换或扩充语料后，应重新跑金标集与集成评测。
+- **文档不切分、不做实体抽取**：文档按原文整体入库，长文档的召回粒度受文档长度影响；暂不做文本级 ACL 或实体级权限。
+- **会话记忆是有界窗口**：Redis 缓存窗口只缓存最近尾部消息，真相源是 MySQL 分表；短期记忆窗口只截断提示词，不会删除已持久化的历史轨迹。
+- **MCP 默认关闭**：`MED_MCP_ENABLED=false` 时不注册任何 MCP 路由；stdio 传输没有认证主体，工具 fail closed，只能由能绑定主体的本机客户端嵌入使用。
+- **后台作业默认不启用**：五个生命周期作业与审计日志保留裁剪均默认 `enabled=false`、`dry-run=true`；上线前需先读 dry-run 报告，再按阈值启用。
 
 ---
 
