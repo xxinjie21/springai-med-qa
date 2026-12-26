@@ -460,8 +460,8 @@ med:
     contact-name: ${MED_OPENAPI_CONTACT_NAME:Med-QA Team}
     contact-email: ${MED_OPENAPI_CONTACT_EMAIL:}
     contact-url: ${MED_OPENAPI_CONTACT_URL:}
-    license-name: ${MED_OPENAPI_LICENSE_NAME:Apache 2.0}
-    license-url: ${MED_OPENAPI_LICENSE_URL:https://www.apache.org/licenses/LICENSE-2.0}
+    license-name: ${MED_OPENAPI_LICENSE_NAME:MIT}
+    license-url: ${MED_OPENAPI_LICENSE_URL:https://opensource.org/licenses/MIT}
     api-key-header: ${MED_SECURITY_HEADER:X-API-Key}
     chat-group-paths:
       - /api/chat/**

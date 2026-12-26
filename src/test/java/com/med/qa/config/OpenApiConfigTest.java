@@ -30,8 +30,8 @@ class OpenApiConfigTest {
         props.setApiKeyHeader("X-TEST-KEY");
         props.setContactName("Docs");
         props.setContactEmail("docs@example.com");
-        props.setLicenseName("Apache 2.0");
-        props.setLicenseUrl("https://www.apache.org/licenses/LICENSE-2.0");
+        props.setLicenseName("MIT");
+        props.setLicenseUrl("https://opensource.org/licenses/MIT");
         return props;
     }
 
@@ -48,7 +48,7 @@ class OpenApiConfigTest {
         assertEquals("Docs", info.getContact().getName());
         assertEquals("docs@example.com", info.getContact().getEmail());
         assertNotNull(info.getLicense());
-        assertEquals("Apache 2.0", info.getLicense().getName());
+        assertEquals("MIT", info.getLicense().getName());
     }
 
     @Test

@@ -37,8 +37,8 @@ public class MedOpenApiProperties {
     private String contactEmail;
     private String contactUrl;
 
-    private String licenseName = "Apache 2.0";
-    private String licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0";
+    private String licenseName = "MIT";
+    private String licenseUrl = "https://opensource.org/licenses/MIT";
 
     /** Header the {@code ApiKeyAuthFilter} reads; the OpenAPI security scheme uses the same name. */
     private String apiKeyHeader = "X-API-Key";
